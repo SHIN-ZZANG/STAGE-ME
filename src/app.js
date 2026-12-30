@@ -33,7 +33,8 @@ const CSP = [
   "frame-src https://www.youtube.com https://www.youtube-nocookie.com",
   "img-src 'self' data: blob: https://i.ytimg.com",
   "media-src 'self' blob:",
-  "connect-src 'self'",
+  // 카카오톡 앱 로그인은 SDK 가 이 화면에서 kauth 에 결과를 물어본다(code.json) — 막으면 로그인 화면에 그대로 머문다.
+  "connect-src 'self' https://kauth.kakao.com",
   "style-src 'self' 'unsafe-inline'",
   "font-src 'self'",
   "object-src 'none'",
