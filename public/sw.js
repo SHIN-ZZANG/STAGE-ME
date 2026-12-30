@@ -11,7 +11,7 @@
 
    새 버전: 이 파일이 바뀌면 브라우저가 새 워커를 설치한다. VERSION 을 올리면 앱 틀 캐시를 새로 받는다. */
 
-const VERSION = 'v1';
+const VERSION = 'v2';
 const CACHE = `stageme-shell-${VERSION}`;
 
 // 오프라인일 때도 열려야 하는 앱 틀
@@ -21,8 +21,8 @@ const SHELL = [
   '/css/dialog.css',
   '/js/theme.js',
   '/js/dialog.js',
-  '/icons/logo.svg',
-  '/icons/logo-dark.svg',
+  '/icons/logo.png',
+  '/icons/logo-dark.png',
   '/icons/icon-192.png',
   '/icons/favicon-96.png',
 ];

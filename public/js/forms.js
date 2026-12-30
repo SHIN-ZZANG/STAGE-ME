@@ -41,7 +41,7 @@ export function login(view) {
   const err = LOGIN_ERRORS[params.get('e')];
   const href = `/auth/kakao?r=${encodeURIComponent(r)}`;
   mount(view, html`<div class="auth-wrap"><div class="auth-card">
-    <img class="logo only-light" src="/icons/logo.svg" alt="STAGE-ME"><img class="logo only-dark" src="/icons/logo-dark.svg" alt="STAGE-ME">
+    <img class="logo only-light" src="/icons/logo.png" alt="STAGE-ME"><img class="logo only-dark" src="/icons/logo-dark.png" alt="STAGE-ME">
     <p>내가 부른 노래로 만드는 나만의 음악앱.<br>카카오로 3초 만에 시작하세요.</p>
     ${err ? html`<div class="box small" style="margin-bottom:14px;color:var(--pink)">${err}</div>` : ''}
     ${state.kakao.enabled ? html`<a class="btn kakao lg block" id="kakao-btn" href="${href}">카카오로 시작하기</a>`
