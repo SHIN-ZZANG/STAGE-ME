@@ -3,6 +3,7 @@
 import { html, mount, ic, avatar, cover, state, isMember, get, post, patch, del, upload, toast, showError, pickFile, squareJpeg, debounce, fmtTime, fmtBytes } from './core.js';
 import { genreOptions, go } from './components.js';
 import * as pwa from './install.js';
+import { cropImage } from './cropper.js';
 
 const $ = (root, sel) => root.querySelector(sel);
 
@@ -118,8 +119,10 @@ function avatarPicker(el, user, onChange) {
       if (b.dataset.act === 'pick') {
         const f = await pickFile('image/*');
         if (!f) return;
+        const blob = await cropImage(f, { shape: 'circle', size: 512 });
+        if (!blob) return;
         b.disabled = true;
-        const r = await upload('/api/me/avatar', await squareJpeg(f, 512));
+        const r = await upload('/api/me/avatar', blob);
         user.avatarUrl = r.avatarUrl;
       } else {
         await del('/api/me/avatar');
@@ -405,7 +408,11 @@ export async function uploadView(view) {
     if (b.dataset.act === 'pick') {
       const f = await pickFile('image/*');
       if (!f) return;
-      try { coverBlob = await squareJpeg(f, 800); } catch (err) { showError(err); return; }
+      try {
+        const blob = await cropImage(f, { size: 800, title: '곡 표지 자르기' });
+        if (!blob) return;
+        coverBlob = blob;
+      } catch (err) { showError(err); return; }
     } else {
       coverBlob = null;
     }

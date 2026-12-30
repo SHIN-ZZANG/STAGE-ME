@@ -2,6 +2,7 @@
 
 import { html, mount, raw, ic, avatar, cover, fmtTime, fmtNum, state, isMember, get, post, patch, del, toast, showError, askLogin, share, esc, pickFile, squareJpeg, upload } from './core.js';
 import * as player from './player.js';
+import { cropImage } from './cropper.js';
 
 // ---------- 곡 목록 ----------
 /**
@@ -111,7 +112,8 @@ export function sheet(content, setup) {
     mount(box, content);
     back.appendChild(box);
     const close = (v) => { document.removeEventListener('keydown', onKey, true); back.remove(); resolve(v); };
-    const onKey = (e) => { if (e.key === 'Escape' && !document.querySelector('.dlg-backdrop')) { e.preventDefault(); close(null); } };
+    // 위에 알림창 · 자르기 창이 떠 있으면 Esc 는 그쪽 몫이다.
+    const onKey = (e) => { if (e.key === 'Escape' && !document.querySelector('.dlg-backdrop, .crop-sheet')) { e.preventDefault(); close(null); } };
     // 메뉴는 바깥을 눌러 닫는다(확인 창이 아니라 고르는 목록이다).
     back.addEventListener('click', (e) => { if (e.target === back) close(null); });
     document.addEventListener('keydown', onKey, true);
@@ -246,7 +248,13 @@ export function editTrack(t) {
     box.querySelector('[data-act=cover]').onclick = async () => {
       const f = await pickFile('image/*');
       if (!f) return;
-      try { await upload(`/api/tracks/${t.id}/cover`, await squareJpeg(f, 800)); toast('표지를 바꿨습니다.'); close(true); } catch (err) { showError(err); }
+      try {
+        const blob = await cropImage(f, { size: 800, title: '곡 표지 자르기' });
+        if (!blob) return;
+        await upload(`/api/tracks/${t.id}/cover`, blob);
+        toast('표지를 바꿨습니다.');
+        close(true);
+      } catch (err) { showError(err); }
     };
     box.querySelector('[data-act=uncover]')?.addEventListener('click', async () => {
       try { await del(`/api/tracks/${t.id}/cover`); close(true); } catch (err) { showError(err); }

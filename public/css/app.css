@@ -308,6 +308,21 @@ button.chip:hover { color: var(--text); background: var(--surface-3); }
   .splash-loader i { animation-duration: 2.4s; }
 }
 
+/* 사진 자르기 창(js/cropper.js) — 틀 = 실제로 보일 영역. 동그란 틀은 바깥 모서리를 어둡게 덮는다. */
+.crop-sheet { width: min(440px, calc(100vw - 24px)); }
+.crop-stage {
+  position: relative; width: min(360px, calc(100vw - 72px)); aspect-ratio: 1; margin: 8px auto 4px; overflow: hidden;
+  border-radius: 12px; background: var(--surface-2); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; outline: 0;
+}
+.crop-stage.grabbing { cursor: grabbing; }
+.crop-stage:focus-visible { box-shadow: 0 0 0 3px var(--mint); }
+.crop-stage img { position: absolute; left: 0; top: 0; max-width: none; transform-origin: 0 0; pointer-events: none; }
+.crop-stage::after { content: ""; position: absolute; inset: 0; pointer-events: none; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .5); }
+.crop-stage.circle::after { border-radius: 50%; box-shadow: 0 0 0 999px rgba(0, 0, 0, .45), inset 0 0 0 2px rgba(255, 255, 255, .8); }
+.crop-zoom { display: flex; align-items: center; gap: 8px; width: min(360px, calc(100vw - 72px)); margin: 6px auto 0; }
+.crop-zoom .icon-btn { font-size: 20px; font-weight: 700; flex: none; }
+.crop-zoom .range { flex: 1; }
+
 /* 앱 설치 띠(휴대폰 홈) */
 .install-bar { display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 14px; margin: 6px 0 4px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); }
 .install-bar img { border-radius: 10px; flex: none; }

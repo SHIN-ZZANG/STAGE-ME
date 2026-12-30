@@ -6,6 +6,7 @@ import * as player from './player.js';
 import * as views from './views.js';
 import * as forms from './forms.js';
 import * as pwa from './install.js';
+import * as back from './back.js';
 
 const view = document.getElementById('view');
 
@@ -51,7 +52,7 @@ async function route() {
 export function navigate(to, { replace = false } = {}) {
   if (to === location.pathname + location.search) { route(); return; }
   if (replace) history.replaceState(null, '', to);
-  else history.pushState(null, '', to);
+  else back.pushPath(to);
   window.scrollTo(0, 0);
   route();
 }
@@ -69,7 +70,8 @@ document.addEventListener('click', (e) => {
   e.preventDefault();
   navigate(url.pathname + url.search);
 });
-window.addEventListener('popstate', route);
+// 창이 떠 있으면 뒤로가기는 창만 닫는다.
+window.addEventListener('popstate', () => { if (!back.popLayer()) route(); });
 window.addEventListener('sm:go', (e) => navigate(e.detail));
 
 // ---------- 메뉴 ----------
@@ -153,6 +155,7 @@ pwa.onChange(paintNav);
 async function boot() {
   pwa.registerSW();
   player.init();
+  back.init();
   try {
     await Promise.all([loadMe(), get('/api/genres').then((g) => { state.genres = g; })]);
   } catch (err) {

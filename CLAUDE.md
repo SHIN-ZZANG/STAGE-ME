@@ -9,6 +9,7 @@
 - 계정명은 바꾸지 않는다(주소). 닉네임 · 계정명 중복은 DB UNIQUE(`uk_members_handle` · `uk_members_nickname`)가 마지막 방어선 — `ER_DUP_ENTRY` 를 409 로 바꾼다.
 - 쓰기 API 는 `X-SM: 1` 머리글을 요구한다(CSRF). 화면은 `public/js/core.js` 의 `api()` · `upload()` 를 쓴다.
 - 화면에서 사용자 값은 `html\`\`` 태그로만 넣는다(자동 이스케이프). `innerHTML` 에 문자열을 직접 넣지 않는다.
+- 사진(프로필 · 곡 표지 · 플레이리스트 표지)은 고른 뒤 바로 올리지 않고 `public/js/cropper.js` 의 `cropImage()` 자르기 창을 지난다(드래그 · 확대로 보일 부분을 고른다). 프로필은 `shape: 'circle'`. 취소하면 `null`.
 - `alert` · `confirm` · `prompt` 를 쓰지 않는다 — `window.dlg.alert` · `dlg.confirm`.
 - CSP 가 인라인 스크립트(`onclick=""`)를 막는다 — 이벤트는 addEventListener 로.
 - 서버 코드는 `console` 대신 `src/logger.js`. catch 에서 오류를 삼키지 않는다.

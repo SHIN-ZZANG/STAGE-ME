@@ -3,6 +3,7 @@
 import { html, mount, ic, avatar, cover, fmtTime, fmtNum, fmtTotal, fmtDate, state, isMember, get, post, put, del, toast, showError, askLogin, share, pickFile, squareJpeg, upload, debounce } from './core.js';
 import * as player from './player.js';
 import { banner as installBanner } from './install.js';
+import { cropImage } from './cropper.js';
 import { trackList, trackCards, playlistCard, personCard, editPlaylist, editTrack, deleteTrack, addToPlaylist, toggleLike, report, sheet, go } from './components.js';
 
 const loading = () => html`<div class="loading"><div class="spinner"></div></div>`;
@@ -203,7 +204,7 @@ export async function playlist(view, id) {
         <button class="btn ghost sm" id="pl-edit">${ic('edit')}수정</button>
         <button class="btn ghost sm" id="pl-cover">${ic('image')}표지</button>
         <button class="btn ghost sm" id="pl-order">${ic('queue')}순서 바꾸기</button>
-        <a class="btn ghost sm" href="/upload?playlist=${p.id}">${ic('upload')}곡 올려 담기</a>
+        <a class="btn ghost sm" href="/upload?playlist=${p.id}">${ic('upload')}곡 추가하기</a>
         <button class="btn danger sm" id="pl-delete">${ic('trash')}삭제</button>`
         : html`<button class="icon-btn" id="pl-report" aria-label="신고">${ic('flag')}</button>`}
     </div>
@@ -254,7 +255,11 @@ export async function playlist(view, id) {
         close();
         const f = await pickFile('image/*');
         if (!f) return;
-        try { await upload(`/api/playlists/${p.id}/cover`, await squareJpeg(f, 800)); state.myPlaylists = null; window.dispatchEvent(new Event('sm:playlists')); reload(); } catch (err) { showError(err); }
+        try {
+          const blob = await cropImage(f, { size: 800, title: '플레이리스트 표지 자르기' });
+          if (!blob) return;
+          await upload(`/api/playlists/${p.id}/cover`, blob);
+          state.myPlaylists = null; window.dispatchEvent(new Event('sm:playlists')); reload(); } catch (err) { showError(err); }
       };
       box.querySelector('[data-act=remove]')?.addEventListener('click', async () => {
         close();
