@@ -37,7 +37,7 @@ async function memberCards(viewer, { where, params = [], order = 'm.activated_at
   }));
 }
 
-// GET /api/home?genre= — 새로 올라온 곡 · 인기 곡(좋아요) · 새 크리에이터
+// GET /api/home?genre= — 새로 올라온 곡 · 인기 곡(좋아요) · 새 뮤지션
 router.get('/api/home', wrap(async (req, res) => {
   const viewer = req.account;
   const genre = Number(req.query.genre) || 0;
@@ -51,7 +51,8 @@ router.get('/api/home', wrap(async (req, res) => {
   });
   const mWhere = genre ? 'm.is_private = 0 AND m.id IN (SELECT member_id FROM sm_member_genres WHERE genre_id = ?)' : 'm.is_private = 0';
   const creators = await memberCards(viewer, {
-    where: `${mWhere} AND EXISTS (SELECT 1 FROM sm_tracks t WHERE t.owner_id = m.id AND t.is_public = 1 AND t.is_hidden = 0)`,
+    // 공개 곡이 없어도(전부 비공개 · 아직 안 올림) 공개 계정이면 뮤지션으로 보인다. 비공개 계정은 memberSql 이 거른다.
+    where: mWhere,
     params: genre ? [genre] : [], order: 'm.activated_at DESC', limit: 12,
   });
   sendOk(res, { latest, popular, creators });

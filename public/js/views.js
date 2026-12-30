@@ -28,7 +28,7 @@ export async function home(view) {
     <div class="chips scroll" id="genres" style="margin-top:14px"></div>
     <section class="section"><div class="section-head"><h2>인기 곡</h2></div><div id="popular">${loading()}</div></section>
     <section class="section"><div class="section-head"><h2>새로 올라온 노래</h2></div><div id="latest"></div></section>
-    <section class="section"><div class="section-head"><h2>새 크리에이터</h2></div><div id="creators"></div></section>`);
+    <section class="section"><div class="section-head"><h2>새 뮤지션</h2></div><div id="creators"></div></section>`);
 
   // 휴대폰에서 한 번 보이는 "앱으로 듣기" 설치 띠
   installBanner($(view, '#install-banner'));
@@ -50,7 +50,7 @@ export async function home(view) {
     if (!view.isConnected) return;
     trackList($(view, '#popular'), d.popular.slice(0, 10), { numbered: true, showPlays: true, emptyText: '아직 인기 곡이 없습니다. 첫 곡을 올려 보세요!' });
     trackCards($(view, '#latest'), d.latest);
-    mount($(view, '#creators'), d.creators.length ? html`<div class="grid row-scroll">${d.creators.map(personCard)}</div>` : html`<div class="empty">아직 크리에이터가 없습니다.</div>`);
+    mount($(view, '#creators'), d.creators.length ? html`<div class="grid row-scroll">${d.creators.map(personCard)}</div>` : html`<div class="empty">아직 뮤지션이 없습니다.</div>`);
   }
   load();
 }
@@ -114,7 +114,7 @@ export async function profile(view, handle) {
     <section class="hero">
       ${avatar(m, 220, 'art')}
       <div class="info">
-        <div class="kind">크리에이터 ${m.isPrivate ? html`<span class="badge lock">${ic('lock')}비공개 계정</span>` : ''}</div>
+        <div class="kind">뮤지션 ${m.isPrivate ? html`<span class="badge lock">${ic('lock')}비공개 계정</span>` : ''}</div>
         <h1>${m.nickname}</h1>
         <div class="line"><span>@${m.handle}</span>${d.genres.map((g) => html`<span class="chip static">${g.name}</span>`)}</div>
         ${m.bio ? html`<p class="bio">${m.bio}</p>` : ''}

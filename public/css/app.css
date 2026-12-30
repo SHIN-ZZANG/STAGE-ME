@@ -444,6 +444,61 @@ textarea.input { resize: vertical; min-height: 88px; }
   .mediabox .mb-tools { opacity: 1; }
 }
 
+/* 크게 보기(멜론의 재생 화면) — 아래 플레이어를 누르면 열린다(js/player.js). 뒤쪽은 커버를 흐리게 깐다. */
+.p-now { cursor: pointer; }
+/* .sheet-backdrop(반투명 · 가운데 정렬)가 뒤에 정의돼 있어 두 클래스로 이긴다 */
+.sheet-backdrop.np-backdrop { z-index: 8000; display: block; background: var(--bg); padding: 0; }
+body.np-open { overflow: hidden; }
+.np { position: relative; height: 100%; display: flex; flex-direction: column; overflow: hidden; animation: np-up .24s ease-out; }
+@keyframes np-up { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+.np-bg { position: absolute; inset: -80px; z-index: 0; background: center / cover no-repeat; filter: blur(70px) saturate(1.4); opacity: .4; pointer-events: none; }
+.np-head, .np-body { position: relative; z-index: 1; }
+.np-head { display: flex; align-items: center; justify-content: space-between; padding: calc(10px + env(safe-area-inset-top)) 16px 6px; }
+.np-head .icon-btn svg { width: 24px; height: 24px; }
+.np-label { font-size: 13px; font-weight: 700; color: var(--text-2); }
+.np-list-btn { visibility: hidden; }
+.np-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 420px); gap: 40px; padding: 8px 40px 32px; }
+.np-main { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 0; gap: 18px; }
+.np-art { width: min(52vh, 460px, 100%); aspect-ratio: 1; border-radius: 18px; overflow: hidden; background: var(--surface-2); box-shadow: 0 24px 60px var(--shadow); flex: none; }
+.np-art.video { aspect-ratio: 16 / 9; width: min(100%, 760px); background: #000; }
+.np-art .thumb { width: 100%; height: 100%; border-radius: 0; }
+.np-info { width: min(460px, 100%); display: flex; align-items: center; gap: 4px; }
+.np-art.video ~ .np-info, .np-art.video ~ .np-seek { width: min(760px, 100%); }
+.np-info .txt { flex: 1; min-width: 0; }
+.np-title { font-size: 22px; font-weight: 800; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.np-sub { color: var(--text-2); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.np-sub a { font-weight: 700; color: var(--text); }
+.np-sub a:hover { text-decoration: underline; }
+.np-seek { width: min(460px, 100%); }
+.np-seek .range { width: 100%; height: 5px; }
+.np-times { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; margin-top: 6px; font-variant-numeric: tabular-nums; }
+.np-ctrl { display: flex; align-items: center; justify-content: center; gap: 18px; }
+.np-ctrl .icon-btn svg { width: 22px; height: 22px; }
+.np-ctrl .np-skip svg { width: 28px; height: 28px; }
+.np-play { width: 68px; height: 68px; border-radius: 999px; border: 0; background: var(--text); color: var(--bg); display: grid; place-items: center; }
+.np-play:hover { transform: scale(1.04); }
+.np-play svg { width: 28px; height: 28px; }
+.np-list { min-height: 0; overflow-y: auto; background: color-mix(in srgb, var(--surface) 80%, transparent); border: 1px solid var(--line); border-radius: 18px; padding: 8px; }
+.np-list-head { font-weight: 800; padding: 8px 10px 10px; }
+.np-list .track .thumb { width: 44px; height: 44px; }
+/* 영상 창을 커버 자리에 겹칠 때 — 위치 · 너비는 player.js 의 placeBox 가 정한다 */
+.mediabox.np { z-index: 8500; border-radius: 18px; border: 0; box-shadow: 0 24px 60px var(--shadow); }
+.mediabox.np .mb-tools { display: none; }
+.mediabox.np-float { z-index: 8500; }
+@media (max-width: 860px) {
+  .np-list-btn { visibility: visible; }
+  .np-body { display: flex; flex-direction: column; padding: 4px 22px calc(28px + env(safe-area-inset-bottom)); gap: 0; }
+  .np-main { flex: 1; }
+  .np-art { width: min(84vw, 46vh); }
+  .np-art.video { width: 100%; }
+  .np-list { display: none; }
+  /* 목록 보기 — 커버 · 제목 자리에 목록이 오고, 진행 막대와 이전 · 재생 · 다음은 아래에 남는다 */
+  .np.show-list .np-list { display: block; flex: 1; order: -1; margin-bottom: 16px; }
+  .np.show-list .np-main { flex: none; }
+  .np.show-list .np-art, .np.show-list .np-info { display: none; }
+  .np-title { font-size: 20px; }
+}
+
 /* 재생 목록 패널 */
 .queue {
   position: fixed; z-index: 58; right: 12px; bottom: calc(var(--bar-h) + var(--tab-h) + 12px); width: min(380px, calc(100vw - 24px)); max-height: 60vh;

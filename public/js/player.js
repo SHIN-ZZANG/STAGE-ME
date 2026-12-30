@@ -371,6 +371,9 @@ function showBox() {
   mount($('mb-size'), ic(S.small ? 'expand' : 'shrink'));
   mount($('mb-hide'), ic('close'));
   $('mb-hide').setAttribute('aria-label', S.engine === 'yt' ? '재생 멈추고 닫기' : '영상 닫기(소리는 계속)');
+  // 곡 종류가 바뀌면(음원 ↔ 영상) 크게 보기의 커버 자리도 다시 그린다
+  npPaintNow();
+  placeBox();
 }
 $('mb-size').addEventListener('click', () => { S.small = !S.small; showBox(); });
 $('mb-hide').addEventListener('click', () => {
@@ -414,7 +417,11 @@ function renderBar() {
   range.oninput = () => { S.seeking = true; $('p-time').textContent = fmtTime(Number(range.value)); };
   range.onchange = () => { S.seeking = false; seek(Number(range.value)); };
   $('p-like').onclick = () => window.dispatchEvent(new CustomEvent('sm:like', { detail: S.track }));
-  $('p-title').onclick = () => S.track && window.dispatchEvent(new CustomEvent('sm:go', { detail: `/track/${S.track.id}` }));
+  // 커버 · 제목(휴대폰은 줄 빈 곳까지) → 크게 보기. 좋아요 · 재생 버튼은 제 일을 한다.
+  bar.querySelector('.p-now').addEventListener('click', (e) => { if (!e.target.closest('button')) openNowPlaying(); });
+  bar.addEventListener('click', (e) => {
+    if (window.matchMedia('(max-width: 860px)').matches && !e.target.closest('button, input, .p-now')) openNowPlaying();
+  });
   paintVolume();
 }
 
@@ -422,12 +429,12 @@ function paintNow() {
   const t = S.track;
   bar.classList.toggle('idle', !t);
   mount($('p-cover'), cover(t?.coverUrl, null));
-  $('p-cover').firstChild?.addEventListener?.('click', () => t && window.dispatchEvent(new CustomEvent('sm:go', { detail: `/track/${t.id}` })));
   $('p-title').textContent = t ? t.title : '재생 중인 곡이 없습니다';
-  $('p-title').style.cursor = t ? 'pointer' : 'default';
+  bar.querySelector('.p-now').style.cursor = t ? 'pointer' : 'default';
   mount($('p-sub'), t ? html`${t.owner?.nickname || ''}${t.originalArtist ? ` · 원곡 ${t.originalArtist}` : ''}${!isMember() ? html`<span class="preview-tag">미리듣기</span>` : ''}` : '');
   paintLike();
   updateMediaSession();
+  npPaintNow();
 }
 export function paintLike() {
   const t = S.track;
@@ -435,6 +442,7 @@ export function paintLike() {
   if (!b) return;
   b.classList.toggle('liked', !!t?.liked);
   mount(b, ic(t?.liked ? 'heartFill' : 'heart'));
+  npPaintLike();
 }
 function paintState() {
   if (!$('p-play')) return;
@@ -444,6 +452,7 @@ function paintState() {
   $('p-repeat').classList.toggle('on', S.repeat !== 'off');
   mount($('p-repeat'), ic(S.repeat === 'one' ? 'repeat1' : 'repeat'));
   if ('mediaSession' in navigator) navigator.mediaSession.playbackState = S.track ? (S.playing ? 'playing' : 'paused') : 'none';
+  npPaintState();
   emit();
 }
 function paintTime() {
@@ -456,6 +465,7 @@ function paintTime() {
   r.style.background = `linear-gradient(90deg, var(--mint) ${pct}%, var(--surface-3) ${pct}%)`;
   $('p-time').textContent = fmtTime(S.time);
   $('p-dur').textContent = fmtTime(max || S.track?.durationSec || 0);
+  npPaintTime();
 }
 function paintVolume() {
   const v = $('p-vol');
@@ -464,6 +474,7 @@ function paintVolume() {
   mount($('p-mute'), ic(S.muted ? 'mute' : 'volume'));
 }
 function paintQueue() {
+  npPaintList();
   if (queueEl.classList.contains('hidden')) return;
   const rows = S.order.map((qi, i) => ({ t: S.queue[qi], i }));
   mount(queueEl, html`
@@ -477,6 +488,168 @@ function paintQueue() {
   $('q-close').onclick = () => queueEl.classList.add('hidden');
   queueEl.querySelectorAll('.track').forEach((row) => row.addEventListener('click', () => { S.pos = Number(row.dataset.i); go(); paintQueue(); }));
 }
+
+// ---------- 크게 보기(멜론의 재생 화면) ----------
+/* 아래 플레이어를 누르면 전체 화면으로 — 큰 커버 · 진행 막대 · 이전/재생/다음 · 셔플/반복 · 좋아요/담기 · 재생 목록.
+   유튜브 · 올린 영상은 커버 자리에 영상 창(mediabox)을 그대로 겹쳐 놓는다 — iframe 을 옮기면 다시 불러와 끊긴다.
+   .sheet-backdrop 를 쓰므로 휴대폰 뒤로가기(back.js)가 이 화면도 닫는다. */
+let np = null;          // 열린 크게 보기 화면(.np-backdrop)
+let npList = false;     // 휴대폰에서 목록 보기로 바꿨는지
+let npRO = null;
+
+const npEl = (id) => np?.querySelector(`#${id}`);
+const visualEngine = () => S.engine === 'yt' || S.engine === 'video';
+
+export function openNowPlaying() {
+  if (np || !S.track) return;
+  queueEl.classList.add('hidden');
+  npList = false;
+  np = document.createElement('div');
+  np.className = 'sheet-backdrop np-backdrop';
+  np.innerHTML = '<div class="np" role="dialog" aria-modal="true" aria-label="지금 재생 중"></div>';
+  document.body.appendChild(np);
+  document.body.classList.add('np-open');
+  // back.js 가 뒤로가기 때 이 요소를 직접 누른다(바깥 누름 = 닫기와 같은 길)
+  np.addEventListener('click', (e) => { if (e.target === np) closeNowPlaying(); });
+  npRender();
+  npRO = new ResizeObserver(placeBox);
+  npRO.observe(np);
+  window.addEventListener('resize', placeBox);
+}
+
+export function closeNowPlaying() {
+  if (!np) return;
+  npRO?.disconnect();
+  window.removeEventListener('resize', placeBox);
+  np.remove();
+  np = null;
+  document.body.classList.remove('np-open');
+  placeBox();
+}
+
+function npRender() {
+  const box2 = np.querySelector('.np');
+  box2.classList.toggle('show-list', npList);
+  mount(box2, html`
+    <div class="np-bg" id="np-bg"></div>
+    <header class="np-head">
+      <button class="icon-btn" id="np-close" aria-label="닫기">${ic('down')}</button>
+      <span class="np-label">지금 재생 중</span>
+      <button class="icon-btn np-list-btn ${npList ? 'on' : ''}" id="np-listbtn" aria-label="재생 목록">${ic('queue')}</button>
+    </header>
+    <div class="np-body">
+      <section class="np-main">
+        <div class="np-art" id="np-art"></div>
+        <div class="np-info">
+          <div class="txt"><div class="np-title" id="np-title"></div><div class="np-sub" id="np-sub"></div></div>
+          <button class="icon-btn" id="np-like" aria-label="좋아요"></button>
+          <button class="icon-btn" id="np-add" aria-label="플레이리스트에 담기">${ic('plus')}</button>
+          <button class="icon-btn" id="np-info" aria-label="곡 정보">${ic('more')}</button>
+        </div>
+        <div class="np-seek"><input class="range" id="np-range" type="range" min="0" max="100" step="0.1" value="0" aria-label="재생 위치">
+          <div class="np-times"><span id="np-time">0:00</span><span id="np-dur">0:00</span></div></div>
+        <div class="np-ctrl">
+          <button class="icon-btn" id="np-shuffle" aria-label="셔플">${ic('shuffle')}</button>
+          <button class="icon-btn np-skip" id="np-prev" aria-label="이전 곡">${ic('prev')}</button>
+          <button class="np-play" id="np-play" aria-label="재생"></button>
+          <button class="icon-btn np-skip" id="np-next" aria-label="다음 곡">${ic('next')}</button>
+          <button class="icon-btn" id="np-repeat" aria-label="반복">${ic('repeat')}</button>
+        </div>
+      </section>
+      <section class="np-list" aria-label="재생 목록"><div class="np-list-head" id="np-list-head"></div><div class="tracks" id="np-tracks"></div></section>
+    </div>`);
+  npEl('np-close').onclick = closeNowPlaying;
+  npEl('np-listbtn').onclick = () => { npList = !npList; np.querySelector('.np').classList.toggle('show-list', npList); npEl('np-listbtn').classList.toggle('on', npList); placeBox(); };
+  npEl('np-play').onclick = () => { unlock(); toggle(); };
+  npEl('np-prev').onclick = prev;
+  npEl('np-next').onclick = next;
+  npEl('np-shuffle').onclick = toggleShuffle;
+  npEl('np-repeat').onclick = cycleRepeat;
+  npEl('np-like').onclick = () => window.dispatchEvent(new CustomEvent('sm:like', { detail: S.track }));
+  npEl('np-add').onclick = () => window.dispatchEvent(new CustomEvent('sm:addpl', { detail: S.track }));
+  npEl('np-info').onclick = () => { const t = S.track; closeNowPlaying(); if (t) window.dispatchEvent(new CustomEvent('sm:go', { detail: `/track/${t.id}` })); };
+  const r = npEl('np-range');
+  r.oninput = () => { S.seeking = true; npEl('np-time').textContent = fmtTime(Number(r.value)); };
+  r.onchange = () => { S.seeking = false; seek(Number(r.value)); };
+  // 화면 안 링크(뮤지션 이름)로 이동하면 크게 보기를 닫는다
+  np.addEventListener('click', (e) => { if (e.target.closest('a[href]')) closeNowPlaying(); });
+  npPaintNow();
+  npPaintState();
+  npPaintTime();
+}
+
+function npPaintNow() {
+  if (!np) return;
+  const t = S.track;
+  if (!t) { closeNowPlaying(); return; }
+  const art = npEl('np-art');
+  art.classList.toggle('video', visualEngine());
+  mount(art, visualEngine() ? '' : cover(t.coverUrl, null));
+  npEl('np-bg').style.backgroundImage = t.coverUrl ? `url("${t.coverUrl.replace(/"/g, '%22')}")` : '';
+  npEl('np-title').textContent = t.title;
+  mount(npEl('np-sub'), html`<a href="/@${t.owner?.handle}">${t.owner?.nickname || ''}</a>${t.originalArtist ? ` · 원곡 ${t.originalArtist}` : ''}${!isMember() ? html`<span class="preview-tag">미리듣기</span>` : ''}`);
+  npPaintLike();
+  npPaintList();
+  placeBox();
+}
+function npPaintLike() {
+  const b = npEl('np-like');
+  if (!b) return;
+  b.classList.toggle('liked', !!S.track?.liked);
+  mount(b, ic(S.track?.liked ? 'heartFill' : 'heart'));
+}
+function npPaintState() {
+  if (!np) return;
+  mount(npEl('np-play'), ic(S.playing ? 'pause' : 'play'));
+  npEl('np-play').setAttribute('aria-label', S.playing ? '일시정지' : '재생');
+  npEl('np-shuffle').classList.toggle('on', S.shuffle);
+  npEl('np-repeat').classList.toggle('on', S.repeat !== 'off');
+  mount(npEl('np-repeat'), ic(S.repeat === 'one' ? 'repeat1' : 'repeat'));
+}
+function npPaintTime() {
+  if (!np || S.seeking) return;
+  const max = S.preview ? Math.min(S.preview, S.duration || S.preview) : S.duration;
+  const r = npEl('np-range');
+  r.max = String(max || 100);
+  r.value = String(Math.min(S.time, max || 0));
+  const pct = max ? (Math.min(S.time, max) / max) * 100 : 0;
+  r.style.background = `linear-gradient(90deg, var(--mint) ${pct}%, var(--surface-3) ${pct}%)`;
+  npEl('np-time').textContent = fmtTime(S.time);
+  npEl('np-dur').textContent = fmtTime(max || S.track?.durationSec || 0);
+}
+function npPaintList() {
+  if (!np) return;
+  const rows = S.order.map((qi, i) => ({ t: S.queue[qi], i }));
+  npEl('np-list-head').textContent = `재생 목록 · ${rows.length}곡`;
+  mount(npEl('np-tracks'), html`${rows.map(({ t, i }) => html`
+    <div class="track ${i === S.pos ? 'now' : ''}" data-i="${i}">
+      <span class="no">${i + 1}</span>${cover(t.coverUrl, 44)}
+      <div class="meta"><div class="t">${t.title}</div><div class="s">${t.owner?.nickname || ''}</div></div>
+      <div class="right"><span class="dur">${fmtTime(t.durationSec)}</span></div>
+    </div>`)}`);
+  np.querySelectorAll('#np-tracks .track').forEach((row) => row.addEventListener('click', () => { S.pos = Number(row.dataset.i); go(); }));
+  np.querySelector('#np-tracks .track.now')?.scrollIntoView({ block: 'nearest' });
+}
+
+/** 영상 창을 크게 보기의 커버 자리에 겹친다. 커버 자리가 안 보이면(휴대폰 목록 보기) 오른쪽 아래에 작게 띄운다. */
+function placeBox() {
+  const reset = () => { box.classList.remove('np', 'np-float'); box.style.left = box.style.top = box.style.width = box.style.right = box.style.bottom = ''; };
+  if (!np || !visualEngine()) { reset(); return; }
+  const art = npEl('np-art');
+  const r = art?.getBoundingClientRect();
+  if (!r || !r.width) { reset(); box.classList.add('np-float'); return; }
+  box.classList.remove('np-float');
+  box.classList.add('np');
+  Object.assign(box.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, right: 'auto', bottom: 'auto' });
+}
+
+// Esc = 닫기(위에 메뉴 · 알림창이 떠 있으면 그쪽 몫)
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || !np) return;
+  if (document.querySelector('.sheet-backdrop:not(.np-backdrop), .dlg-backdrop')) return;
+  e.preventDefault();
+  closeNowPlaying();
+}, true);
 
 function updateMediaSession() {
   if (!('mediaSession' in navigator)) return;
@@ -497,7 +670,7 @@ function updateMediaSession() {
 document.addEventListener('keydown', (e) => {
   if (e.code !== 'Space' || !S.track) return;
   const tag = (e.target.tagName || '').toLowerCase();
-  if (['input', 'textarea', 'select', 'button'].includes(tag) || e.target.isContentEditable || document.querySelector('.dlg-backdrop, .sheet-backdrop')) return;
+  if (['input', 'textarea', 'select', 'button'].includes(tag) || e.target.isContentEditable || document.querySelector('.dlg-backdrop, .sheet-backdrop:not(.np-backdrop)')) return;
   e.preventDefault();
   toggle();
 });

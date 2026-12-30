@@ -70,6 +70,8 @@ export async function toggleLike(t, row) {
 
 // 아래 플레이어의 하트
 window.addEventListener('sm:like', (e) => { if (e.detail) toggleLike(e.detail, null); });
+// 크게 보기 화면의 "플레이리스트에 담기"
+window.addEventListener('sm:addpl', (e) => { if (e.detail) addToPlaylist(e.detail); });
 
 // ---------- 카드 ----------
 export function playlistCard(p) {
