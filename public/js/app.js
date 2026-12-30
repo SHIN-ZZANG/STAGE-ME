@@ -159,9 +159,11 @@ async function boot() {
     // 인라인 onclick 은 CSP 가 막는다 — 이벤트를 붙인다.
     mount(view, html`<div class="empty" style="margin-top:40px">서버에 연결하지 못했습니다.<br>${err.message}<br><button class="btn" id="retry">다시 시도</button></div>`);
     document.getElementById('retry').addEventListener('click', () => location.reload());
+    window.smSplashDone?.();
     return;
   }
-  await route();
+  // 화면을 그리다 실패해도 로딩 화면이 걷혀야 오류가 보인다.
+  await route().finally(() => window.smSplashDone?.());
   paintSidePlaylists();
   if (state.me?.status === 'ACTIVE' && new URLSearchParams(location.search).has('welcome')) toast('환영합니다!');
 }

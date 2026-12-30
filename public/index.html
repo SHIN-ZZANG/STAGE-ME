@@ -16,6 +16,13 @@
 <link rel="stylesheet" href="/css/dialog.css">
 </head>
 <body>
+<!-- 홈 화면 앱(PWA)을 열 때 로고 + 로딩 — 보일지는 바로 아래 splash.js 가 첫 칠 전에 정한다. -->
+<div id="app-splash" hidden aria-hidden="true">
+  <img class="only-light" src="/icons/logo.svg" alt="">
+  <img class="only-dark" src="/icons/logo-dark.svg" alt="">
+  <div class="splash-loader"><i></i></div>
+</div>
+<script src="/js/splash.js"></script>
 <a class="sr-only" href="#view">본문으로 건너뛰기</a>
 <div class="app">
   <aside class="side" aria-label="메뉴">

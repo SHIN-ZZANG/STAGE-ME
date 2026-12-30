@@ -14,7 +14,7 @@
 - 서버 코드는 `console` 대신 `src/logger.js`. catch 에서 오류를 삼키지 않는다.
 - SQL 은 `scripts/01_ddl.sql` 하나로 관리한다. 운영 DB 변경은 `scripts/alter_YYYYMMDD_*.sql` 을 따로 둔다.
 - `public/icons/` 는 로고 담당 세션이 관리한다(파일 이름은 고정).
-- PWA — `public/sw.js`(서비스 워커) · `public/offline.html` · `public/js/install.js`(설치 버튼 · 아이폰 안내) · `manifest.webmanifest`. 서비스 워커는 **화면 · JS · CSS 를 언제나 네트워크 먼저** 받고 캐시는 오프라인일 때만 쓴다(캐시 먼저로 바꾸면 배포한 새 화면이 안 보인다). `/api` · `/media` · `/auth` 는 손대지 않는다. 미리 받는 목록(`SHELL`)을 바꾸면 `sw.js` 의 `VERSION` 을 올린다. `public/screenshots/` 는 설치 창 스크린샷(예시 데이터로 찍은 것).
+- PWA — `public/sw.js`(서비스 워커) · `public/offline.html` · `public/js/install.js`(설치 버튼 · 아이폰 안내) · `manifest.webmanifest`. 서비스 워커는 **화면 · JS · CSS 를 언제나 네트워크 먼저** 받고 캐시는 오프라인일 때만 쓴다(캐시 먼저로 바꾸면 배포한 새 화면이 안 보인다). `/api` · `/media` · `/auth` 는 손대지 않는다. 미리 받는 목록(`SHELL`)을 바꾸면 `sw.js` 의 `VERSION` 을 올린다. `public/screenshots/` 는 설치 창 스크린샷(예시 데이터로 찍은 것). 앱으로 열 때의 로고 + 로딩 화면은 `public/js/splash.js`(stage-q 방식) — 앱(standalone)으로 연 첫 화면에서만, `app.js` 가 첫 화면을 그린 뒤 `window.smSplashDone()` 으로 걷는다(최소 1.2초 · 최대 6초).
 - 화면 테마는 기기 설정 따르기(기본) · 밝게 · 어둡게(차콜). `public/js/theme.js` 가 `<html data-theme>` 를 정하고 `app.css` 맨 위 변수만 바뀐다 — **CSS 에 색을 직접 적지 말고 변수를 쓴다.** 흰 바탕 위 강조 글자는 `--accent-text` · `--pink-text` · `--lilac-text`(로고 색 그대로는 너무 옅다). 로고는 `.only-light`(logo.png) · `.only-dark`(logo-dark.png) 두 장을 함께 둔다. **로고에 SVG 를 쓰지 않는다** — 휴대폰 브라우저의 강제 다크가 어두운 테마에서도 SVG 글자 색을 하얗게 뒤집는다(stage-q 도 PNG). 새 HTML 페이지는 `<head>` 에서 CSS 보다 먼저 `/js/theme.js` 를 싣는다.
 
 ## 실행
