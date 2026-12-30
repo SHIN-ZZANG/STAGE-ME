@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" role="img" aria-label="STAGE-ME"><g transform="translate(120 120) scale(1.06) translate(-110 -104)"><g stroke-linejoin="round" stroke-linecap="round">
+<rect x="34" y="34" width="150" height="142" rx="5" fill="#EE7582" transform="rotate(5 109 105)"/>
+<rect x="38" y="28" width="150" height="138" rx="5" fill="#E79BF0" transform="rotate(-8 113 97)"/>
+<g transform="rotate(-3 110 104)">
+<rect x="12" y="42" width="196" height="124" rx="14" fill="#74D8C8" stroke="#111111" stroke-width="9"/>
+<path d="M88 134H48a10 10 0 0 1-10-10V70a10 10 0 0 1 10-10h124a10 10 0 0 1 10 10v54a10 10 0 0 1-10 10h-40" fill="none" stroke="#111111" stroke-width="7"/>
+<path d="M50 165L58 148H82M170 165L162 148H138" fill="none" stroke="#111111" stroke-width="7"/>
+<g fill="#fff"><circle cx="25" cy="56" r="4.5"/><circle cx="195" cy="56" r="4.5"/><circle cx="25" cy="152" r="4.5"/><circle cx="195" cy="152" r="4.5"/></g>
+<g fill="#fff" stroke="#111111" stroke-width="8"><circle cx="76" cy="92" r="19"/><circle cx="144" cy="92" r="19"/></g>
+<g fill="#111111"><circle cx="76" cy="92" r="9"/><circle cx="144" cy="92" r="9"/></g>
+<ellipse cx="110" cy="131" rx="18" ry="15" fill="#fff"/>
+<path d="M95 139a18 15 0 0 0 30 0q-15-11-30 0z" fill="#EE7582"/>
+<ellipse cx="110" cy="131" rx="18" ry="15" fill="none" stroke="#111111" stroke-width="8"/>
+</g></g></g></svg>

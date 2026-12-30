@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="theme-color" content="#ffffff">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>관리자 — STAGE-ME</title>
+<script src="/js/theme.js"></script>
+<link rel="icon" type="image/png" href="/icons/favicon-96.png">
+<link rel="stylesheet" href="/css/app.css">
+<link rel="stylesheet" href="/css/dialog.css">
+<link rel="stylesheet" href="/admin/admin.css">
+</head>
+<body>
+<header class="ad-head">
+  <a href="/" class="ad-brand"><img class="only-light" src="/icons/logo.svg" alt="STAGE-ME"><img class="only-dark" src="/icons/logo-dark.svg" alt="STAGE-ME"><span>관리자</span></a>
+  <nav class="ad-tabs" id="ad-tabs">
+    <button data-t="stats" class="on">현황</button>
+    <button data-t="reports">신고</button>
+    <button data-t="tracks">곡</button>
+    <button data-t="members">회원</button>
+    <button data-t="genres">장르</button>
+  </nav>
+  <a class="btn ghost sm" href="/">서비스로</a>
+</header>
+<main class="ad-main" id="ad-main"><div class="loading"><div class="spinner"></div></div></main>
+<div class="toast-wrap" id="toasts" aria-live="polite"></div>
+<script src="/js/dialog.js"></script>
+<script type="module" src="/admin/admin.js"></script>
+</body>
+</html>

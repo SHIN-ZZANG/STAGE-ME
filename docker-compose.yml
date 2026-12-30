@@ -1,0 +1,35 @@
+services:
+  stage-me:
+    build:
+      context: .
+    # 같은 서버에 운영 · 개발을 함께 띄우므로 이름 · 바깥 포트는 그 폴더의 .env 가 정한다(운영 stage-me · 3020 / 개발 stage-me-dev · 3021).
+    container_name: ${CONTAINER_NAME:-stage-me}
+    # stage-q 와 같이 root 로 실행 — bind mount 한 data · logs 폴더의 소유자가 서버 계정이어도 쓸 수 있게.
+    user: "0:0"
+    ports:
+      # 서버의 Nginx 가 stage-me.app → 이 포트로 넘긴다(stage-q 와 같은 방식).
+      # Nginx 가 같은 서버에 있으면 "127.0.0.1:${HOST_PORT:-3020}:3000" 으로 바꿔 바깥에서 포트로 바로 붙는 길을 막을 수 있다.
+      - "${HOST_PORT:-3020}:3000"
+    env_file:
+      - .env
+    # 컨테이너 안은 언제나 3000 · 0.0.0.0 — .env 의 PORT · HOST 보다 이긴다(바깥 포트는 HOST_PORT).
+    environment:
+      PORT: "3000"
+      HOST: 0.0.0.0
+    volumes:
+      # 사용자가 올린 음원 · 영상 · 이미지. 컨테이너를 다시 만들어도 남는다. 백업 대상.
+      - ./data:/app/data
+      # 날짜별 로그 파일(app-YYYY-MM-DD.log).
+      - ./logs:/app/logs
+      # 모듈별 설정(config/<APP_ENV>/db.conf · kakao.conf). 이미지에 넣지 않고 읽기만 한다.
+      - ./config:/app/config:ro
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:3000/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    logging:
+      driver: "json-file"
+      options: { max-size: "10m", max-file: "3" }

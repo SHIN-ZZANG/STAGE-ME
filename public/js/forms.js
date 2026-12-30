@@ -1,0 +1,471 @@
+/* 입력 화면 — 로그인 · 첫 로그인 추가 정보(온보딩) · 설정 · 곡 올리기. */
+
+import { html, mount, ic, avatar, cover, state, isMember, get, post, patch, del, upload, toast, showError, pickFile, squareJpeg, debounce, fmtTime, fmtBytes } from './core.js';
+import { genreOptions, go } from './components.js';
+
+const $ = (root, sel) => root.querySelector(sel);
+
+// ---------- 로그인 ----------
+const LOGIN_ERRORS = {
+  canceled: '카카오 로그인을 취소했습니다.',
+  disabled: '카카오 로그인이 아직 설정되지 않았습니다. 운영자에게 문의해 주세요.',
+  state: '로그인 시간이 지났습니다. 다시 시도해 주세요.',
+  nocode: '카카오에서 로그인 정보를 받지 못했습니다. 다시 시도해 주세요.',
+  failed: '카카오 로그인에 실패했습니다. 잠시 후 다시 시도해 주세요.',
+  blocked: '이용이 정지된 계정입니다. 운영자에게 문의해 주세요.',
+};
+const IS_MOBILE = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+
+let kakaoSdk = null;
+function loadKakaoSdk() {
+  if (window.Kakao) return Promise.resolve();
+  if (kakaoSdk) return kakaoSdk;
+  kakaoSdk = new Promise((ok, no) => {
+    const el = document.createElement('script');
+    el.src = 'https://t1.kakaocdn.net/kakao_js_sdk/2.7.5/kakao.min.js';
+    el.integrity = 'sha384-dok87au0gKqJdxs7msEdBPNnKSRT+/mhTVzq+qOhcL464zXwvcrpjeWvyj1kCdq6';
+    el.crossOrigin = 'anonymous';
+    el.onload = ok;
+    el.onerror = (e) => { kakaoSdk = null; el.remove(); no(e); };
+    document.head.appendChild(el);
+  });
+  return kakaoSdk;
+}
+
+export function login(view) {
+  if (state.me) { go(state.me.status === 'ACTIVE' ? '/' : '/onboarding'); return; }
+  document.title = '로그인 — STAGE-ME';
+  const params = new URLSearchParams(location.search);
+  const r = params.get('r') || '/';
+  const err = LOGIN_ERRORS[params.get('e')];
+  const href = `/auth/kakao?r=${encodeURIComponent(r)}`;
+  mount(view, html`<div class="auth-wrap"><div class="auth-card">
+    <img class="logo only-light" src="/icons/logo.svg" alt="STAGE-ME"><img class="logo only-dark" src="/icons/logo-dark.svg" alt="STAGE-ME">
+    <p>내가 부른 노래로 만드는 나만의 음악앱.<br>카카오로 3초 만에 시작하세요.</p>
+    ${err ? html`<div class="box small" style="margin-bottom:14px;color:var(--pink)">${err}</div>` : ''}
+    ${state.kakao.enabled ? html`<a class="btn kakao lg block" id="kakao-btn" href="${href}">카카오로 시작하기</a>`
+      : html`<div class="box small">카카오 로그인이 아직 설정되지 않았습니다.</div>`}
+    <div class="fine">처음이면 로그인 후 계정명 · 닉네임을 정합니다.<br>시작하면 <a href="/terms/">이용약관</a> · <a href="/privacy/">개인정보처리방침</a>에 동의하게 됩니다.</div>
+  </div></div>`);
+
+  // 휴대폰은 카카오톡 앱으로 바로 — SDK 와 state 를 미리 받아 둬야 누르는 순간 앱이 열린다.
+  if (IS_MOBILE && state.kakao.easy) {
+    let easy = null;
+    Promise.all([loadKakaoSdk(), fetch(`/auth/kakao/prepare?r=${encodeURIComponent(r)}`).then((x) => x.json())])
+      .then(([, j]) => { if (j?.success) easy = j.data; })
+      .catch(() => { /* 웹 로그인으로 간다 */ });
+    $(view, '#kakao-btn')?.addEventListener('click', (e) => {
+      if (!easy || !window.Kakao) return;
+      e.preventDefault();
+      if (!window.Kakao.isInitialized()) window.Kakao.init(easy.jsKey);
+      const p = window.Kakao.Auth.authorize({ redirectUri: easy.redirectUri, state: easy.state });
+      if (p?.catch) p.catch(() => window.dlg.alert('카카오 로그인에 실패했습니다. 잠시 후 다시 시도해 주세요.'));
+    });
+  }
+}
+
+// ---------- 공용: 중복 확인 칸 ----------
+/** 입력할 때마다(0.4초 뒤) 서버에 중복 · 규칙을 묻고 칸 아래에 알린다. ok() 로 마지막 결과를 본다. */
+function liveCheck(input, msgEl, what, { initial } = {}) {
+  let last = { value: null, ok: false };
+  const run = debounce(async () => {
+    const value = input.value;
+    if (initial !== undefined && value.trim() === initial) { last = { value, ok: true }; msgEl.textContent = ''; msgEl.className = 'msg'; return; }
+    if (!value.trim()) { last = { value, ok: false }; msgEl.textContent = ''; return; }
+    try {
+      const r = await get(`/api/check/${what}?value=${encodeURIComponent(value)}`);
+      if (input.value !== value) return;
+      last = { value, ok: r.ok };
+      msgEl.textContent = r.message;
+      msgEl.className = `msg ${r.ok ? 'ok' : 'bad'}`;
+    } catch (err) {
+      msgEl.textContent = err.message;
+      msgEl.className = 'msg bad';
+    }
+  }, 400);
+  input.addEventListener('input', () => { last = { value: null, ok: false }; msgEl.textContent = '확인 중…'; msgEl.className = 'msg'; run(); });
+  return { ok: () => last.ok && last.value === input.value };
+}
+
+/** 장르 칩(최대 5개). selected 는 Set. */
+function genrePicker(el, selected, max = 5) {
+  const paint = () => {
+    mount(el, html`<div class="chips">${state.genres.map((g) => html`<button type="button" class="chip ${selected.has(g.id) ? 'on' : ''}" data-g="${g.id}">${g.name}</button>`)}</div>
+      <div class="hint">${selected.size}/${max}개 선택</div>`);
+  };
+  el.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-g]');
+    if (!b) return;
+    const id = Number(b.dataset.g);
+    if (selected.has(id)) selected.delete(id);
+    else if (selected.size >= max) { window.dlg.alert(`장르는 최대 ${max}개까지 고를 수 있습니다.`); return; }
+    else selected.add(id);
+    paint();
+  });
+  paint();
+}
+
+/** 프로필 사진 고르기 — 고르는 즉시 올린다(가입 중에도). */
+function avatarPicker(el, user, onChange) {
+  const paint = () => {
+    mount(el, html`<div class="avatar-pick">${avatar(user, 84)}<div class="chips"><button type="button" class="btn sm" data-act="pick">${ic('image')}사진 ${user.avatarUrl ? '바꾸기' : '올리기'}</button>${user.avatarUrl ? html`<button type="button" class="btn sm ghost" data-act="remove">지우기</button>` : ''}</div></div>`);
+  };
+  el.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-act]');
+    if (!b) return;
+    try {
+      if (b.dataset.act === 'pick') {
+        const f = await pickFile('image/*');
+        if (!f) return;
+        b.disabled = true;
+        const r = await upload('/api/me/avatar', await squareJpeg(f, 512));
+        user.avatarUrl = r.avatarUrl;
+      } else {
+        await del('/api/me/avatar');
+        user.avatarUrl = null;
+      }
+      if (state.me) state.me.avatarUrl = user.avatarUrl;
+      paint();
+      onChange?.();
+    } catch (err) { showError(err); paint(); }
+  });
+  paint();
+}
+
+// ---------- 첫 로그인 추가 정보 ----------
+export function onboarding(view) {
+  if (!state.me) { go('/login?r=/onboarding'); return; }
+  if (state.me.status === 'ACTIVE') { go('/'); return; }
+  document.title = '시작하기 — STAGE-ME';
+  const back = new URLSearchParams(location.search).get('r') || '/';
+  const selected = new Set();
+  const user = { avatarUrl: state.me.avatarUrl, nickname: '' };
+  mount(view, html`
+    <h1 class="page">나만의 음악앱 만들기</h1>
+    <p class="sub" style="margin-top:-8px">한 번만 입력하면 됩니다. 계정명은 내 주소가 되고 나중에 바꿀 수 없어요.</p>
+    <form class="form" id="ob-form" novalidate>
+      <div class="field"><span class="label">프로필 사진 <span class="muted small">(선택)</span></span><div id="ob-avatar"></div></div>
+      <div class="field">
+        <label for="ob-handle">계정명</label>
+        <div class="input-prefix"><span>stage-me.app/@</span><input class="input" id="ob-handle" maxlength="20" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="shinzzang"></div>
+        <div class="msg" id="ob-handle-msg"></div>
+        <div class="hint">영문 소문자 · 숫자 · 밑줄(_), 영문으로 시작, 3~20자. <b>바꿀 수 없습니다.</b></div>
+      </div>
+      <div class="field">
+        <label for="ob-nick">닉네임</label>
+        <input class="input" id="ob-nick" maxlength="12" autocomplete="off" placeholder="화면에 보이는 이름">
+        <div class="msg" id="ob-nick-msg"></div>
+        <div class="hint">한글 · 영문 · 숫자 2~12자. 다른 사람과 같은 닉네임은 쓸 수 없습니다. 30일에 한 번 바꿀 수 있어요.</div>
+      </div>
+      <div class="field"><span class="label">내 장르 <span class="muted small">(1~5개)</span></span><div id="ob-genres"></div></div>
+      <div class="field"><label for="ob-bio">소개 <span class="muted small">(선택)</span></label><textarea class="input" id="ob-bio" maxlength="300" rows="3" placeholder="어떤 노래를 부르는지 소개해 주세요."></textarea></div>
+      <label class="check"><input type="checkbox" id="ob-agree"><span><a href="/terms/" target="_blank" style="text-decoration:underline">이용약관</a>과 <a href="/privacy/" target="_blank" style="text-decoration:underline">개인정보처리방침</a>에 동의합니다. 내가 올리는 곡의 저작권 책임이 나에게 있음을 이해합니다.</span></label>
+      <div class="actions" style="justify-content:flex-start"><button class="btn primary lg" type="submit" id="ob-submit">시작하기</button><button class="btn ghost" type="button" id="ob-cancel">가입 취소</button></div>
+    </form>`);
+  avatarPicker($(view, '#ob-avatar'), user);
+  const hInput = $(view, '#ob-handle');
+  hInput.addEventListener('input', () => { const v = hInput.value.toLowerCase().replace(/\s/g, ''); if (v !== hInput.value) hInput.value = v; });
+  const hc = liveCheck(hInput, $(view, '#ob-handle-msg'), 'handle');
+  const nc = liveCheck($(view, '#ob-nick'), $(view, '#ob-nick-msg'), 'nickname');
+  genrePicker($(view, '#ob-genres'), selected);
+
+  $(view, '#ob-cancel').onclick = async () => {
+    if (!(await window.dlg.confirm('가입을 취소할까요?\n카카오 연결도 끊고 기록을 지웁니다.', '가입 취소', { danger: true, okLabel: '가입 취소' }))) return;
+    try { await del('/api/me', {}); location.href = '/'; } catch (err) { showError(err); }
+  };
+  $(view, '#ob-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const handle = hInput.value.trim();
+    const nickname = $(view, '#ob-nick').value;
+    if (!handle) return window.dlg.alert('계정명을 입력해 주세요.');
+    if (!nickname.trim()) return window.dlg.alert('닉네임을 입력해 주세요.');
+    if (!selected.size) return window.dlg.alert('내 장르를 1개 이상 골라 주세요.');
+    if (!$(view, '#ob-agree').checked) return window.dlg.alert('이용약관 · 개인정보처리방침에 동의해 주세요.');
+    if (!hc.ok() || !nc.ok()) {
+      // 확인이 아직이거나 실패 — 서버가 다시 판정하므로 그대로 보내되, 실패 문구가 있으면 먼저 알린다.
+      const bad = view.querySelector('.msg.bad');
+      if (bad) return window.dlg.alert(bad.textContent);
+    }
+    if (!(await window.dlg.confirm(`계정명을 '@${handle}' 로 정할까요?\n계정명은 나중에 바꿀 수 없습니다.`, '계정명 확인'))) return;
+    const btn = $(view, '#ob-submit');
+    btn.disabled = true;
+    try {
+      await post('/api/onboarding', { handle, nickname, genreIds: [...selected], bio: $(view, '#ob-bio').value, agree: true });
+      await window.dlg.alert('나만의 음악앱이 생겼어요!\n이제 내가 부른 노래를 올려 보세요.', '환영합니다');
+      location.href = back && back !== '/' ? back : '/upload';
+    } catch (err) {
+      btn.disabled = false;
+      showError(err);
+    }
+  });
+}
+
+// ---------- 설정 ----------
+// 테마가 바뀌면(설정 칩 · 위쪽 버튼 · 기기 설정) 설정 화면의 칩 표시를 맞춘다. 화면마다 붙이면 쌓이므로 한 번만.
+window.addEventListener('sm:theme', () => {
+  document.querySelectorAll('[data-theme-choice]').forEach((b) => b.classList.toggle('on', b.dataset.themeChoice === window.smTheme?.get()));
+});
+
+export function settings(view) {
+  if (!isMember()) { go('/login?r=/settings'); return; }
+  document.title = '설정 — STAGE-ME';
+  const me = state.me;
+  const selected = new Set(me.genreIds || []);
+  const user = { avatarUrl: me.avatarUrl, nickname: me.nickname };
+  mount(view, html`
+    <h1 class="page">설정</h1>
+    <form class="form" id="st-form" novalidate>
+      <div class="field"><span class="label">프로필 사진</span><div id="st-avatar"></div></div>
+      <div class="field"><label for="st-handle">계정명</label><div class="input-prefix"><span>stage-me.app/@</span><input class="input" id="st-handle" value="${me.handle}" readonly></div><div class="hint">계정명은 내 주소라 바꿀 수 없습니다.</div></div>
+      <div class="field"><label for="st-nick">닉네임</label><input class="input" id="st-nick" maxlength="12" value="${me.nickname}"><div class="msg" id="st-nick-msg"></div><div class="hint">30일에 한 번 바꿀 수 있습니다.</div></div>
+      <div class="field"><span class="label">내 장르 <span class="muted small">(1~5개)</span></span><div id="st-genres"></div></div>
+      <div class="field"><label for="st-bio">소개</label><textarea class="input" id="st-bio" maxlength="300" rows="3">${me.bio || ''}</textarea></div>
+      <label class="switch"><span><b>계정 비공개</b><div class="muted small">켜면 검색에 나오지 않고, 내 프로필 · 플레이리스트 · 곡을 다른 사람이 볼 수 없습니다. 남의 플레이리스트에 담긴 내 곡도 재생되지 않습니다.</div></span><input type="checkbox" id="st-private" ${me.isPrivate ? 'checked' : ''}></label>
+      <div class="actions" style="justify-content:flex-start"><button class="btn primary" type="submit">저장</button><a class="btn ghost" href="/@${me.handle}">내 프로필 보기</a></div>
+    </form>
+    <section class="section box" style="max-width:560px">
+      <div class="section-head"><h2 style="font-size:17px">화면 테마</h2></div>
+      <div class="chips" id="st-theme">${[['light', '밝게'], ['dark', '어둡게'], ['system', '기기 설정 따르기']].map(([k, n]) => html`<button type="button" class="chip ${window.smTheme?.get() === k ? 'on' : ''}" data-theme-choice="${k}">${n}</button>`)}</div>
+      <div class="hint muted small" style="margin-top:8px">이 기기(브라우저)에만 저장됩니다. 위쪽의 해 · 달 버튼으로도 바로 바꿀 수 있습니다.</div>
+    </section>
+    <section class="section box" style="max-width:560px">
+      <div class="section-head"><h2 style="font-size:17px">계정</h2></div>
+      <div class="actions" style="justify-content:flex-start;margin:0"><button class="btn ghost" id="st-logout">${ic('logout')}로그아웃</button><button class="btn danger" id="st-withdraw">회원 탈퇴</button></div>
+    </section>`);
+  avatarPicker($(view, '#st-avatar'), user, () => window.dispatchEvent(new Event('sm:me')));
+  liveCheck($(view, '#st-nick'), $(view, '#st-nick-msg'), 'nickname', { initial: me.nickname });
+  genrePicker($(view, '#st-genres'), selected);
+
+  // 화면 테마 — 고르는 즉시 바뀐다(저장 버튼과 무관). 칩 색은 아래 모듈 수준 리스너가 맞춘다.
+  $(view, '#st-theme').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-theme-choice]');
+    if (b) window.smTheme?.set(b.dataset.themeChoice);
+  });
+
+  $(view, '#st-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!selected.size) return window.dlg.alert('내 장르를 1개 이상 골라 주세요.');
+    const isPrivate = $(view, '#st-private').checked;
+    if (isPrivate && !me.isPrivate && !(await window.dlg.confirm('계정을 비공개로 바꿀까요?\n검색 · 프로필에서 사라지고, 다른 사람의 플레이리스트에 담긴 내 곡도 재생되지 않습니다.', '계정 비공개'))) return;
+    try {
+      await patch('/api/me', { nickname: $(view, '#st-nick').value, bio: $(view, '#st-bio').value, genreIds: [...selected], isPrivate });
+      toast('저장했습니다.');
+      window.dispatchEvent(new Event('sm:me'));
+    } catch (err) { showError(err); }
+  });
+  $(view, '#st-logout').onclick = async () => {
+    try { await post('/api/auth/logout'); } catch { /* 쿠키만 지우면 된다 */ }
+    location.href = '/';
+  };
+  $(view, '#st-withdraw').onclick = async () => {
+    const ok = await window.dlg.confirm('탈퇴하면 올린 곡 · 플레이리스트 · 좋아요 · 팔로우가 모두 지워지고 되돌릴 수 없습니다.\n다른 사람의 플레이리스트에 담긴 내 곡도 사라집니다.', '회원 탈퇴', { danger: true, okLabel: '계속' });
+    if (!ok) return;
+    const { sheet } = await import('./components.js');
+    sheet(html`<div class="head"><div><div class="t">회원 탈퇴 확인</div><div class="s">확인을 위해 계정명을 입력해 주세요.</div></div></div>
+      <div class="body"><input class="input" id="wd-handle" placeholder="${me.handle}" autocomplete="off" autofocus></div>
+      <div class="foot"><button class="btn ghost" data-act="cancel">취소</button><button class="btn danger" data-act="ok">탈퇴</button></div>`, (box, close) => {
+      box.querySelector('[data-act=cancel]').onclick = () => close();
+      box.querySelector('[data-act=ok]').onclick = async () => {
+        try {
+          await del('/api/me', { confirmHandle: box.querySelector('#wd-handle').value });
+          close();
+          await window.dlg.alert('탈퇴했습니다. 그동안 이용해 주셔서 감사합니다.');
+          location.href = '/';
+        } catch (err) { showError(err); }
+      };
+    });
+  };
+}
+
+// ---------- 곡 올리기 ----------
+/** 고른 파일의 길이(초)를 브라우저가 읽는다. 못 읽으면 null. */
+function readDuration(file, kind) {
+  return new Promise((resolve) => {
+    const el = document.createElement(kind === 'VIDEO' ? 'video' : 'audio');
+    const url = URL.createObjectURL(file);
+    const done = (v) => { URL.revokeObjectURL(url); resolve(v); };
+    el.preload = 'metadata';
+    el.onloadedmetadata = () => done(Number.isFinite(el.duration) ? Math.round(el.duration) : null);
+    el.onerror = () => done(null);
+    setTimeout(() => done(null), 8000);
+    el.src = url;
+  });
+}
+
+export async function uploadView(view) {
+  if (!isMember()) { go('/login?r=/upload'); return; }
+  document.title = '곡 올리기 — STAGE-ME';
+  const want = Number(new URLSearchParams(location.search).get('playlist')) || 0;
+  let lists = [];
+  try { lists = await get('/api/me/playlists'); } catch (err) { showError(err); }
+  let source = 'YOUTUBE';
+  let file = null;
+  let yt = null;
+  const L = state.limits;
+
+  mount(view, html`
+    <h1 class="page">곡 올리기</h1>
+    <form class="form" id="up-form" novalidate>
+      <div class="field"><span class="label">올리는 방법</span>
+        <div class="seg" id="up-seg">
+          <button type="button" data-s="YOUTUBE" class="on">${ic('youtube')}유튜브 링크</button>
+          <button type="button" data-s="AUDIO">${ic('music')}음원 파일</button>
+          <button type="button" data-s="VIDEO">${ic('video')}영상 파일</button>
+        </div>
+      </div>
+      <div id="up-src"></div>
+      <div class="field"><span class="label">표지 사진 <span class="muted small">(선택)</span></span><div id="up-cover"></div>
+        <div class="hint">고르지 않으면 유튜브 곡은 영상 썸네일, 파일 곡은 기본 그림이 표지가 됩니다. 나중에 곡 정보 수정에서 바꿀 수 있어요.</div></div>
+      <div class="field"><label for="up-title">곡 제목</label><input class="input" id="up-title" maxlength="100" placeholder="예: 밤편지 (cover)"></div>
+      <div class="field"><label for="up-artist">원곡 가수 <span class="muted small">(선택)</span></label><input class="input" id="up-artist" maxlength="100" placeholder="예: 아이유"></div>
+      <div class="field"><label for="up-genre">장르</label><select class="input" id="up-genre">${genreOptions(state.me.genreIds?.[0])}</select></div>
+      <div class="field"><label for="up-pl">담을 플레이리스트</label><select class="input" id="up-pl"><option value="">담지 않음</option>${lists.map((p) => html`<option value="${p.id}" ${(want ? want === p.id : lists[0]?.id === p.id) ? 'selected' : ''}>${p.title}</option>`)}</select></div>
+      <div class="field"><label for="up-desc">설명 <span class="muted small">(선택)</span></label><textarea class="input" id="up-desc" maxlength="1000" rows="3"></textarea></div>
+      <label class="switch"><span><b>공개</b><div class="muted small">끄면 나만 듣습니다. 다른 사람이 검색하거나 플레이리스트에 담을 수 없습니다.</div></span><input type="checkbox" id="up-public" checked></label>
+      <div class="box small muted">직접 부른 노래만 올려 주세요. 원곡 음원을 그대로 올리거나 남의 영상을 올리면 저작권 신고로 가려질 수 있습니다.</div>
+      <div id="up-progress" class="hidden"><div class="progress"><i id="up-bar"></i></div><div class="small muted" id="up-ptext" style="margin-top:6px"></div></div>
+      <div class="actions" style="justify-content:flex-start"><button class="btn primary lg" type="submit" id="up-submit">올리기</button></div>
+    </form>`);
+
+  const srcEl = $(view, '#up-src');
+  const titleEl = $(view, '#up-title');
+  const paintSrc = () => {
+    if (source === 'YOUTUBE') {
+      mount(srcEl, html`<div class="field"><label for="up-yt">유튜브 주소</label><input class="input" id="up-yt" placeholder="https://youtu.be/… 또는 https://www.youtube.com/watch?v=…" autocomplete="off">
+        <div class="hint">쇼츠 주소도 됩니다. 다른 사이트 재생(퍼가기)을 막아 둔 영상은 올릴 수 없습니다.</div><div id="up-yt-prev" style="margin-top:10px"></div></div>`);
+      const inp = $(srcEl, '#up-yt');
+      const check = debounce(async () => {
+        const url = inp.value.trim();
+        const prev = $(srcEl, '#up-yt-prev');
+        yt = null;
+        if (!url) { mount(prev, ''); return; }
+        mount(prev, html`<div class="small muted">확인 중…</div>`);
+        try {
+          const r = await post('/api/youtube/check', { url });
+          if (inp.value.trim() !== url) return;
+          yt = r;
+          mount(prev, html`<div class="preview-card">${cover(r.thumbUrl, null)}<div><div style="font-weight:700">${r.title || '제목을 확인하지 못했습니다'}</div><div class="small muted">${r.author || ''}</div></div></div>`);
+          if (!titleEl.value && r.title) titleEl.value = r.title.slice(0, 100);
+        } catch (err) {
+          mount(prev, html`<div class="small" style="color:var(--pink-text)">${err.message}</div>`);
+        }
+        // 표지 자리에 유튜브 썸네일(직접 고른 사진이 없을 때)
+        paintCover();
+      }, 500);
+      inp.addEventListener('input', check);
+      inp.addEventListener('paste', () => setTimeout(check, 0));
+    } else {
+      const isVideo = source === 'VIDEO';
+      mount(srcEl, html`<div class="field"><span class="label">${isVideo ? '영상 파일' : '음원 파일'}</span>
+        <div class="dropzone" id="up-drop" tabindex="0" role="button">${file ? html`<b>${file.name}</b><div class="small">${fmtBytes(file.size)}${file._dur ? ` · ${fmtTime(file._dur)}` : ''} — 눌러서 바꾸기</div>`
+          : html`<b>파일을 끌어다 놓거나 눌러서 고르세요</b><div class="small">${isVideo ? `mp4 · mov, ${L.videoMB}MB 까지` : `mp3 · m4a · wav, ${L.audioMB}MB 까지`}</div>`}</div></div>`);
+      const drop = $(srcEl, '#up-drop');
+      const take = async (f) => {
+        if (!f) return;
+        const max = (isVideo ? L.videoMB : L.audioMB) * 1048576;
+        if (f.size > max) return window.dlg.alert(`파일이 너무 큽니다. ${isVideo ? L.videoMB : L.audioMB}MB 까지 올릴 수 있습니다.`);
+        f._dur = await readDuration(f, source);
+        if (f._dur === null) {
+          const go2 = await window.dlg.confirm('이 브라우저에서 재생할 수 없는 파일일 수 있습니다.\n그래도 올릴까요?', '파일 확인');
+          if (!go2) return;
+        }
+        file = f;
+        if (!titleEl.value) titleEl.value = f.name.replace(/\.[^.]+$/, '').slice(0, 100);
+        paintSrc();
+      };
+      drop.addEventListener('click', async () => take(await pickFile(isVideo ? 'video/mp4,video/quicktime,.mp4,.mov' : 'audio/mpeg,audio/mp4,audio/x-m4a,audio/wav,.mp3,.m4a,.wav')));
+      drop.addEventListener('keydown', async (e) => { if (e.key === 'Enter') take(await pickFile(isVideo ? 'video/*' : 'audio/*')); });
+      drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
+      drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+      drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('over'); take(e.dataTransfer.files?.[0]); });
+    }
+  };
+  paintSrc();
+
+  // 표지 사진 — 고르는 즉시 정사각형 800px JPEG 로 줄여 둔다. 올리기는 곡을 만든 뒤에 한다.
+  let coverBlob = null;
+  let coverUrl = null;
+  const coverEl = $(view, '#up-cover');
+  const paintCover = () => {
+    mount(coverEl, html`<div class="avatar-pick">${coverUrl ? html`<img class="thumb" src="${coverUrl}" alt="" style="width:84px;height:84px">` : cover(source === 'YOUTUBE' ? yt?.thumbUrl : null, 84)}
+      <div class="chips"><button type="button" class="btn sm" data-act="pick">${ic('image')}사진 ${coverBlob ? '바꾸기' : '고르기'}</button>${coverBlob ? html`<button type="button" class="btn sm ghost" data-act="remove">지우기</button>` : ''}</div></div>`);
+  };
+  coverEl.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-act]');
+    if (!b) return;
+    if (b.dataset.act === 'pick') {
+      const f = await pickFile('image/*');
+      if (!f) return;
+      try { coverBlob = await squareJpeg(f, 800); } catch (err) { showError(err); return; }
+    } else {
+      coverBlob = null;
+    }
+    if (coverUrl) URL.revokeObjectURL(coverUrl);
+    coverUrl = coverBlob ? URL.createObjectURL(coverBlob) : null;
+    paintCover();
+  });
+  paintCover();
+
+  $(view, '#up-seg').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-s]');
+    if (!b || b.dataset.s === source) return;
+    source = b.dataset.s;
+    file = null;
+    yt = null;
+    view.querySelectorAll('#up-seg button').forEach((x) => x.classList.toggle('on', x === b));
+    paintSrc();
+    paintCover();
+  });
+
+  $(view, '#up-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const body = {
+      source,
+      title: titleEl.value,
+      originalArtist: $(view, '#up-artist').value,
+      genreId: $(view, '#up-genre').value || null,
+      description: $(view, '#up-desc').value,
+      isPublic: $(view, '#up-public').checked,
+      playlistId: $(view, '#up-pl').value || null,
+    };
+    if (source === 'YOUTUBE') {
+      body.youtube = $(view, '#up-yt')?.value.trim();
+      if (!body.youtube) return window.dlg.alert('유튜브 주소를 넣어 주세요.');
+    } else if (!file) return window.dlg.alert('올릴 파일을 골라 주세요.');
+    if (!body.title.trim()) return window.dlg.alert('곡 제목을 넣어 주세요.');
+
+    const btn = $(view, '#up-submit');
+    const prog = $(view, '#up-progress');
+    btn.disabled = true;
+    try {
+      if (source !== 'YOUTUBE') {
+        prog.classList.remove('hidden');
+        const bar = $(view, '#up-bar');
+        const txt = $(view, '#up-ptext');
+        const up = await upload(`/api/uploads?kind=${source}`, file, (r) => {
+          bar.style.width = `${Math.round(r * 100)}%`;
+          txt.textContent = r < 1 ? `올리는 중… ${Math.round(r * 100)}%` : '파일 확인 중…';
+        });
+        body.uploadId = up.uploadId;
+        body.durationSec = file._dur;
+        txt.textContent = '저장 중…';
+      }
+      const r = await post('/api/tracks', body);
+      // 표지는 곡이 생긴 뒤에 붙인다. 실패해도 곡은 이미 올라갔으니 곡 화면으로 가서 알린다.
+      let coverFailed = null;
+      if (coverBlob) {
+        try { await upload(`/api/tracks/${r.id}/cover`, coverBlob); } catch (err) { coverFailed = err; }
+      }
+      if (coverUrl) URL.revokeObjectURL(coverUrl);
+      state.myPlaylists = null;
+      window.dispatchEvent(new Event('sm:playlists'));
+      go(`/track/${r.id}`);
+      if (coverFailed) window.dlg.alert(`곡은 올렸지만 표지 사진을 올리지 못했습니다.\n${coverFailed.message}\n곡 화면의 '수정'에서 다시 올려 주세요.`);
+      else toast('곡을 올렸습니다.');
+    } catch (err) {
+      btn.disabled = false;
+      prog.classList.add('hidden');
+      showError(err);
+    }
+  });
+}

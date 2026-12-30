@@ -1,0 +1,24 @@
+/* 관리자 화면 — 서비스 화면(app.css)의 색 · 버튼을 그대로 쓰고 표만 더한다. */
+:root { --bar-h: 0px; --tab-h: 0px; }
+.ad-head { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 18px; padding: 12px 24px; background: var(--side-bg); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.ad-brand { display: flex; align-items: center; gap: 10px; font-weight: 800; }
+.ad-brand img { height: 30px; width: auto; }
+.ad-tabs { display: flex; gap: 4px; flex: 1; overflow-x: auto; }
+.ad-tabs button { background: none; border: 0; padding: 8px 14px; border-radius: 999px; color: var(--text-2); font-weight: 700; white-space: nowrap; }
+.ad-tabs button.on { background: var(--surface-2); color: var(--text); }
+.ad-main { padding: 20px 24px 60px; max-width: 1280px; }
+.ad-tools { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
+.ad-tools .input { width: auto; min-width: 220px; padding: 8px 12px; }
+.ad-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; }
+.ad-card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+.ad-card b { display: block; font-size: 26px; }
+.ad-card span { color: var(--muted); font-size: 13px; }
+.ad-table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; }
+table.ad { width: 100%; border-collapse: collapse; font-size: 13px; }
+table.ad th, table.ad td { padding: 10px 12px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
+table.ad th { background: var(--surface); color: var(--text-2); font-weight: 700; white-space: nowrap; }
+table.ad tr:last-child td { border-bottom: 0; }
+table.ad td.nowrap { white-space: nowrap; }
+table.ad .cell-user { display: flex; align-items: center; gap: 8px; }
+table.ad .detail { max-width: 360px; white-space: pre-line; color: var(--text-2); }
+.pager { display: flex; gap: 8px; align-items: center; justify-content: center; margin-top: 14px; color: var(--muted); font-size: 13px; }

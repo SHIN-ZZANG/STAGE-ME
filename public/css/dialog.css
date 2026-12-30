@@ -1,0 +1,27 @@
+/* 공용 알림창(alert / confirm) — 브라우저 기본 창 대신 쓴다. public/js/dialog.js 와 짝.
+   색은 app.css 의 테마 변수를 따른다(밝게 · 어둡게). 변수가 없는 페이지를 위해 밝은 색을 기본값으로 둔다. */
+.dlg-backdrop {
+  position: fixed; inset: 0; z-index: 9999;
+  background: var(--backdrop, rgba(20, 24, 30, .45));
+  display: flex; align-items: center; justify-content: center;
+  animation: dlg-in .12s ease-out;
+}
+.dlg-box {
+  width: min(400px, calc(100vw - 32px));
+  background: var(--bg, #fff); color: var(--text, #16181c); border-radius: 14px;
+  border: 1px solid var(--line, #e4e7eb);
+  box-shadow: 0 18px 50px var(--shadow, rgba(20, 24, 30, .18));
+  padding: 22px 24px 18px;
+  font-family: "Pretendard", system-ui, -apple-system, "Malgun Gothic", sans-serif;
+}
+.dlg-title { font-size: 16px; font-weight: 700; margin: 0 0 10px; }
+.dlg-msg   { font-size: 14px; line-height: 1.6; color: var(--text-2, #4a4f58); white-space: pre-line; margin: 0 0 18px; word-break: keep-all; }
+.dlg-btns  { display: flex; justify-content: flex-end; gap: 8px; }
+.dlg-btn   { min-width: 76px; padding: 9px 14px; border-radius: 999px; border: 1px solid var(--surface-3, #dde1e6);
+             background: var(--surface, #f1f3f5); color: var(--text, #16181c); font-size: 14px; font-weight: 600; cursor: pointer; }
+.dlg-btn:hover   { background: var(--surface-2, #e9ecef); }
+.dlg-btn.primary { background: #74D8C8; border-color: #74D8C8; color: #0b1412; }
+.dlg-btn.primary:hover { background: #8be3d5; }
+.dlg-btn.danger  { background: #e5484d; border-color: #e5484d; color: #fff; }
+.dlg-btn:focus-visible { outline: 2px solid #E79BF0; outline-offset: 2px; }
+@keyframes dlg-in { from { opacity: 0; } to { opacity: 1; } }

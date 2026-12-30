@@ -1,0 +1,17 @@
+/* 약관 · 정책 · 저작권 신고 페이지 — app.css 위에 글 읽기용 모양만 더한다. */
+:root { --bar-h: 0px; --tab-h: 0px; }
+.lg-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 20px; border-bottom: 1px solid var(--line); background: var(--side-bg); }
+.lg-head img { height: 30px; width: auto; }
+.lg-nav { display: flex; gap: 14px; font-size: 13px; color: var(--text-2); flex-wrap: wrap; }
+.lg-nav a.on, .lg-nav a:hover { color: var(--text); }
+.lg { max-width: 820px; margin: 0 auto; padding: 24px 20px 80px; color: var(--text-2); line-height: 1.75; }
+.lg h1 { color: var(--text); font-size: 28px; margin: 10px 0 4px; }
+.lg h2 { color: var(--text); font-size: 18px; margin: 32px 0 8px; }
+.lg h3 { color: var(--text); font-size: 15px; margin: 20px 0 6px; }
+.lg ol, .lg ul { padding-left: 22px; }
+.lg table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 10px 0; }
+.lg th, .lg td { border: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
+.lg th { background: var(--surface); color: var(--text); }
+.lg .meta { color: var(--muted); font-size: 13px; }
+.lg .todo { background: rgba(238, 117, 130, .12); color: var(--pink); padding: 0 4px; border-radius: 4px; }
+.lg a { text-decoration: underline; }

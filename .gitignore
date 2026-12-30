@@ -1,0 +1,22 @@
+# 의존성. package-lock.json 으로 재현한다.
+node_modules/
+
+# DB 접속 정보 · 세션 시크릿. 견본은 .env.example 로 커밋한다.
+.env
+
+# 모듈별 설정(DB · 카카오). 견본은 config.example/ 에 커밋한다.
+config/
+
+# 사용자가 올린 파일(음원 · 영상 · 이미지). 운영 서버에서는 도커 볼륨으로 물려 있다.
+data/
+
+# 날짜별 서버 로그(src/logger.js).
+logs/
+
+# db-mcp(Claude Code 의 DB 조회 MCP) 접속 설정. DB 비밀번호가 들어간다.
+db-mcp.json
+
+# OS 임시 파일
+.DS_Store
+Thumbs.db
+*.tmp

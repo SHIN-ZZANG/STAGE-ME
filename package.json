@@ -1,0 +1,20 @@
+{
+  "name": "stage-me",
+  "version": "1.0.0",
+  "description": "STAGE-ME — 내가 부른 커버를 올리는 나만의 음악앱",
+  "private": true,
+  "type": "module",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "node --test \"tests/**/*.test.js\"",
+    "db:ddl": "mysql -u root -p stageme < scripts/01_ddl.sql",
+    "db:dml": "mysql -u root -p stageme < scripts/02_dml.sql"
+  },
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "express": "^4.19.2",
+    "mysql2": "^3.11.0"
+  }
+}
