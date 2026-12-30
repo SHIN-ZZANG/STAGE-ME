@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<meta name="robots" content="noindex">
+<title>연결 끊김 — STAGE-ME</title>
+<script src="/js/theme.js"></script>
+<link rel="icon" type="image/png" href="/icons/favicon-96.png">
+<link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+<!-- 서비스 워커(sw.js)가 오프라인일 때 보여 주는 화면. 미리 받아 둔 파일만 쓴다. -->
+<main class="auth-wrap" style="min-height:100vh;padding:24px">
+  <div class="auth-card">
+    <img class="logo only-light" src="/icons/logo.svg" alt="STAGE-ME"><img class="logo only-dark" src="/icons/logo-dark.svg" alt="STAGE-ME">
+    <h1 style="font-size:20px;margin:0 0 8px">인터넷에 연결되어 있지 않아요</h1>
+    <p>와이파이나 모바일 데이터를 확인한 뒤 다시 시도해 주세요.</p>
+    <a class="btn primary lg block" href="/">다시 시도</a>
+  </div>
+</main>
+</body>
+</html>

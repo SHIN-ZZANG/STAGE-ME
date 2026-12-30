@@ -1,4 +1,4 @@
-/* STAGE-ME 화면 — 밝은 테마가 기본, 어두운 테마는 <html data-theme="dark">(public/js/theme.js 가 정한다).
+/* STAGE-ME 화면 — 기본은 기기 설정 따르기. 어두운 테마는 <html data-theme="dark">(public/js/theme.js 가 정한다).
    로고 색: 민트(주) · 핑크 · 라일락. 색은 아래 변수로만 쓴다 — 칸에 직접 색을 적으면 테마가 바뀌지 않는다. */
 :root {
   --bg: #ffffff;
@@ -290,6 +290,12 @@ button.chip:hover { color: var(--text); background: var(--surface-3); }
 .tabbar { display: flex; gap: 6px; border-bottom: 1px solid var(--line); margin: 10px 0 16px; overflow-x: auto; scrollbar-width: none; }
 .tabbar button { background: none; border: 0; padding: 10px 14px; color: var(--muted); font-weight: 700; border-bottom: 2px solid transparent; white-space: nowrap; }
 .tabbar button.on { color: var(--text); border-bottom-color: var(--mint); }
+
+/* 앱 설치 띠(휴대폰 홈) */
+.install-bar { display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 14px; margin: 6px 0 4px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); }
+.install-bar img { border-radius: 10px; flex: none; }
+.install-bar .grow { flex: 1; min-width: 0; }
+.install-bar b { display: block; font-size: 14px; }
 
 /* 홈 첫 화면 */
 .welcome {

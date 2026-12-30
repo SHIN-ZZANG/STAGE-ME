@@ -2,6 +2,7 @@
 
 import { html, mount, ic, avatar, cover, fmtTime, fmtNum, fmtTotal, fmtDate, state, isMember, get, post, put, del, toast, showError, askLogin, share, pickFile, squareJpeg, upload, debounce } from './core.js';
 import * as player from './player.js';
+import { banner as installBanner } from './install.js';
 import { trackList, trackCards, playlistCard, personCard, editPlaylist, editTrack, deleteTrack, addToPlaylist, toggleLike, report, sheet, go } from './components.js';
 
 const loading = () => html`<div class="loading"><div class="spinner"></div></div>`;
@@ -18,6 +19,7 @@ export async function home(view) {
   document.title = 'STAGE-ME — 내가 부른 노래로 만드는 나만의 음악앱';
   let genre = Number(new URLSearchParams(location.search).get('genre')) || 0;
   mount(view, html`
+    <div id="install-banner"></div>
     ${!state.me ? html`<section class="welcome">
       <h1>내가 부른 노래로<br>나만의 음악앱을 만드세요</h1>
       <p>직접 부른 커버곡을 유튜브 링크나 파일로 올리고, 멜론처럼 플레이리스트로 모아 들으세요.</p>
@@ -26,6 +28,9 @@ export async function home(view) {
     <section class="section"><div class="section-head"><h2>인기 곡</h2></div><div id="popular">${loading()}</div></section>
     <section class="section"><div class="section-head"><h2>새로 올라온 노래</h2></div><div id="latest"></div></section>
     <section class="section"><div class="section-head"><h2>새 크리에이터</h2></div><div id="creators"></div></section>`);
+
+  // 휴대폰에서 한 번 보이는 "앱으로 듣기" 설치 띠
+  installBanner($(view, '#install-banner'));
 
   const paintGenres = () => mount($(view, '#genres'), html`<button class="chip ${!genre ? 'on' : ''}" data-g="0">전체</button>${state.genres.map((g) => html`<button class="chip ${genre === g.id ? 'on' : ''}" data-g="${g.id}">${g.name}</button>`)}`);
   paintGenres();

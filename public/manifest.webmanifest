@@ -1,16 +1,32 @@
 {
+  "id": "/",
   "name": "STAGE-ME",
   "short_name": "STAGE-ME",
   "description": "내가 부른 노래로 만드는 나만의 음악앱",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
+  "orientation": "any",
   "background_color": "#ffffff",
   "theme_color": "#ffffff",
   "lang": "ko",
+  "dir": "ltr",
+  "categories": ["music", "entertainment", "social"],
   "icons": [
     { "src": "/icons/icon-96.png", "sizes": "96x96", "type": "image/png" },
     { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
     { "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "곡 올리기", "short_name": "올리기", "url": "/upload", "icons": [{ "src": "/icons/icon-96.png", "sizes": "96x96" }] },
+    { "name": "보관함", "short_name": "보관함", "url": "/library", "icons": [{ "src": "/icons/icon-96.png", "sizes": "96x96" }] },
+    { "name": "검색", "short_name": "검색", "url": "/search", "icons": [{ "src": "/icons/icon-96.png", "sizes": "96x96" }] }
+  ],
+  "screenshots": [
+    { "src": "/screenshots/wide-home.png", "sizes": "1280x720", "type": "image/png", "form_factor": "wide", "label": "홈 — 인기 곡 · 새로 올라온 노래" },
+    { "src": "/screenshots/wide-playlist.png", "sizes": "1280x720", "type": "image/png", "form_factor": "wide", "label": "플레이리스트" },
+    { "src": "/screenshots/narrow-profile.png", "sizes": "780x1688", "type": "image/png", "form_factor": "narrow", "label": "나만의 음악앱 — 프로필" },
+    { "src": "/screenshots/narrow-playlist.png", "sizes": "780x1688", "type": "image/png", "form_factor": "narrow", "label": "플레이리스트" }
   ]
 }

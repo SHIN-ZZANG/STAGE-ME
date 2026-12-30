@@ -2,6 +2,7 @@
 
 import { html, mount, ic, avatar, cover, state, isMember, get, post, patch, del, upload, toast, showError, pickFile, squareJpeg, debounce, fmtTime, fmtBytes } from './core.js';
 import { genreOptions, go } from './components.js';
+import * as pwa from './install.js';
 
 const $ = (root, sel) => root.querySelector(sel);
 
@@ -229,12 +230,20 @@ export function settings(view) {
       <div class="hint muted small" style="margin-top:8px">이 기기(브라우저)에만 저장됩니다. 위쪽의 해 · 달 버튼으로도 바로 바꿀 수 있습니다.</div>
     </section>
     <section class="section box" style="max-width:560px">
+      <div class="section-head"><h2 style="font-size:17px">앱 설치</h2></div>
+      ${pwa.isStandalone() ? html`<div class="small muted">지금 앱으로 열려 있습니다. ✓</div>`
+        : html`<div class="small muted" style="margin-bottom:10px">홈 화면에 추가하면 주소창 없이 앱처럼 바로 열립니다. 아이폰은 사파리, 안드로이드는 크롬 · 삼성 인터넷에서 설치할 수 있어요.</div>
+          <button type="button" class="btn ghost" id="st-install">${ic('download')}앱 설치하기</button>`}
+    </section>
+    <section class="section box" style="max-width:560px">
       <div class="section-head"><h2 style="font-size:17px">계정</h2></div>
       <div class="actions" style="justify-content:flex-start;margin:0"><button class="btn ghost" id="st-logout">${ic('logout')}로그아웃</button><button class="btn danger" id="st-withdraw">회원 탈퇴</button></div>
     </section>`);
   avatarPicker($(view, '#st-avatar'), user, () => window.dispatchEvent(new Event('sm:me')));
   liveCheck($(view, '#st-nick'), $(view, '#st-nick-msg'), 'nickname', { initial: me.nickname });
   genrePicker($(view, '#st-genres'), selected);
+
+  $(view, '#st-install')?.addEventListener('click', () => pwa.install());
 
   // 화면 테마 — 고르는 즉시 바뀐다(저장 버튼과 무관). 칩 색은 아래 모듈 수준 리스너가 맞춘다.
   $(view, '#st-theme').addEventListener('click', (e) => {

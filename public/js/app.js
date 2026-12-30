@@ -5,6 +5,7 @@ import { html, mount, ic, avatar, cover, state, get, toast } from './core.js';
 import * as player from './player.js';
 import * as views from './views.js';
 import * as forms from './forms.js';
+import * as pwa from './install.js';
 
 const view = document.getElementById('view');
 
@@ -83,7 +84,9 @@ function isOn(href) {
   return href === '/' ? p === '/' : p.startsWith(href);
 }
 function paintNav() {
-  mount(document.getElementById('side-nav'), html`${NAV.map(([href, icon, label]) => html`<a href="${href}" class="${isOn(href) ? 'on' : ''}">${ic(icon)}<span>${label}</span></a>`)}`);
+  mount(document.getElementById('side-nav'), html`${NAV.map(([href, icon, label]) => html`<a href="${href}" class="${isOn(href) ? 'on' : ''}">${ic(icon)}<span>${label}</span></a>`)}
+    ${pwa.canInstall() ? html`<a href="#install" id="side-install">${ic('download')}<span>앱 설치</span></a>` : ''}`);
+  document.getElementById('side-install')?.addEventListener('click', (e) => { e.preventDefault(); pwa.install(); });
   const meHref = state.me?.status === 'ACTIVE' ? `/@${state.me.handle}` : '/login';
   const tabs = [['/', 'home', '홈'], ['/search', 'search', '검색'], ['/library', 'library', '보관함'], [meHref, 'user', state.me ? '내 프로필' : '로그인']];
   mount(document.getElementById('tabs-m'), html`${tabs.map(([href, icon, label]) => html`<a href="${href}" class="${(href === meHref ? location.pathname === href : isOn(href)) ? 'on' : ''}">${ic(icon)}<span>${label}</span></a>`)}`);
@@ -144,7 +147,11 @@ async function loadMe() {
   state.limits = d.limits;
 }
 
+// 설치할 수 있게 되거나 설치를 마치면 메뉴의 "앱 설치"를 다시 그린다.
+pwa.onChange(paintNav);
+
 async function boot() {
+  pwa.registerSW();
   player.init();
   try {
     await Promise.all([loadMe(), get('/api/genres').then((g) => { state.genres = g; })]);
