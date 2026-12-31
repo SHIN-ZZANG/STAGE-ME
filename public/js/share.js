@@ -63,7 +63,7 @@ function shareBy(kind, item, jsKey, close) {
       // 카톡은 이미지를 카드 폭에 꽉 채운다 — 로고가 커 보이지 않게 여백을 둔 가로 이미지(800×400)를 쓴다. 카톡이 주소로 캐시하니 그림을 바꾸면 파일 이름도 바꾼다.
       window.Kakao.Share.sendDefault({
         objectType: 'feed',
-        content: { title: item.title, description: item.description, imageUrl: `${location.origin}/share/invite-card.png`, imageWidth: 800, imageHeight: 400, link },
+        content: { title: item.title, description: item.description, imageUrl: `${location.origin}/share/invite-card-2.png`, imageWidth: 800, imageHeight: 400, link },
         buttons: [{ title: item.button, link }],
       });
       close(kind);
