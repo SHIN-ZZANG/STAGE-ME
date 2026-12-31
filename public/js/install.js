@@ -102,6 +102,112 @@ export function banner(el) {
   };
 }
 
+// ---------- 앱 업데이트 알림(안드로이드 앱 안에서만) ----------
+/* 앱을 열면 지금 배포 중인 버전(/download/info.json)과 이 앱의 버전을 견준다. 새 버전이면 가운데 창.
+   - v1.0.1 부터: 앱이 직접 받아 안드로이드 설치 화면을 띄운다(StagePlayer.update). 처음 한 번은 "이 출처 허용"이 필요하다.
+   - v1.0: 앱에 appInfo · update 가 없다 — 그것으로 v1.0 을 알고, 브라우저로 내려받기 화면을 연다.
+   - "나중에"는 그 버전을 하루 동안 다시 묻지 않는다. 억지로 막지는 않는다(필수 업데이트 없음). */
+const LATER_KEY = 'sm_update_later';
+const nativeCall = (m, o) => window.Capacitor.nativePromise('StagePlayer', m, o || {});
+
+/** 버전 이름 견주기 — "1.0" = "1.0.0". a 가 크면 양수. */
+function cmpVersion(a, b) {
+  const x = String(a || '0').split('.').map(Number);
+  const y = String(b || '0').split('.').map(Number);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) {
+    const d = (x[i] || 0) - (y[i] || 0);
+    if (d) return d;
+  }
+  return 0;
+}
+
+export async function checkUpdate() {
+  if (!IN_APP || !window.Capacitor?.nativePromise || opened) return;
+  try {
+    const info = (await (await fetch('/download/info.json', { headers: { Accept: 'application/json' } })).json())?.data;
+    if (!info) return;
+    // v1.0 은 appInfo 가 없다(UNIMPLEMENTED)
+    const mine = await nativeCall('appInfo').catch(() => ({ versionName: '1.0', versionCode: 1, old: true }));
+    const newer = info.versionCode && mine.versionCode ? info.versionCode > mine.versionCode : cmpVersion(info.version, mine.versionName) > 0;
+    if (!newer) return;
+    try {
+      const later = JSON.parse(localStorage.getItem(LATER_KEY) || 'null');
+      if (later && later.v === info.version && later.until > Date.now()) return;
+    } catch { /* 저장 막힘 — 매번 묻는다 */ }
+    showUpdate(info, mine);
+  } catch { /* 서버 · 앱 응답이 없으면 다음에 */ }
+}
+
+function showUpdate(info, mine) {
+  const back = document.createElement('div');
+  back.className = 'dlg-backdrop';
+  mount(back, html`<div class="dlg-box app-dl app-up" role="dialog" aria-modal="true" aria-labelledby="appup-t">
+    <h3 class="dlg-title" id="appup-t">새 버전이 나왔어요</h3>
+    <div class="app-dl-row">
+      <img src="/icons/icon-96.png" alt="" width="40" height="40" class="os">
+      <div class="grow"><b>STAGE-ME v${info.version}</b>
+        <div class="small muted">지금 v${mine.versionName} · ${(info.size / 1048576).toFixed(1)}MB</div></div>
+    </div>
+    ${info.note ? html`<p class="app-up-note">${info.note}</p>` : ''}
+    <div class="progress hidden" id="appup-prog"><i></i></div>
+    <p class="small muted app-up-msg" id="appup-msg">${mine.old ? '브라우저에서 새 앱을 받아 설치해 주세요. 지금 앱 위에 그대로 덮어 설치돼요.' : '받은 뒤 뜨는 설치 화면에서 "업데이트"를 누르면 돼요.'}</p>
+    <div class="dlg-btns">
+      <button type="button" class="dlg-btn" data-later>나중에</button>
+      <button type="button" class="dlg-btn primary" data-go>업데이트</button>
+    </div>
+  </div>`);
+  const go = back.querySelector('[data-go]');
+  const msg = back.querySelector('#appup-msg');
+  const prog = back.querySelector('#appup-prog');
+  let sub = null;
+  const close = () => {
+    document.removeEventListener('keydown', onKey);
+    sub?.then?.((h) => h?.remove?.()).catch?.(() => {});
+    back.remove();
+    opened = null;
+  };
+  const onKey = (e) => { if (e.key === 'Escape') later(); };
+  const later = () => {
+    try { localStorage.setItem(LATER_KEY, JSON.stringify({ v: info.version, until: Date.now() + 864e5 })); } catch { /* 이번만 */ }
+    close();
+  };
+  back.querySelector('[data-later]').addEventListener('click', later);
+  go.addEventListener('click', async () => {
+    if (mine.old) {
+      // v1.0: 앱이 intent: 주소를 기본 브라우저로 넘긴다(StagePlayerPlugin.shouldOverrideLoad)
+      location.href = `intent://${location.host}/download/#Intent;scheme=https;end`;
+      close();
+      return;
+    }
+    go.disabled = true;
+    go.textContent = '받는 중…';
+    prog.classList.remove('hidden');
+    sub = sub || Promise.resolve(window.Capacitor.addListener('StagePlayer', 'updateProgress', (p) => {
+      prog.querySelector('i').style.width = `${Math.round((p?.ratio || 0) * 100)}%`;
+    }));
+    try {
+      const r = await nativeCall('update', { url: `${location.origin}/download/stage-me.apk`, sha256: info.sha256 || '' });
+      if (r?.status === 'permission') {
+        msg.textContent = '설정에서 "이 출처의 앱 허용"을 켠 뒤 돌아와 다시 눌러 주세요(처음 한 번만).';
+        go.textContent = '다시 업데이트';
+      } else {
+        prog.querySelector('i').style.width = '100%';
+        msg.textContent = '설치 화면에서 "업데이트"를 눌러 주세요. 설치가 끝나면 앱이 새로 열려요.';
+        go.textContent = '다시 받기';
+      }
+    } catch (err) {
+      msg.textContent = `받지 못했어요. ${err?.message || ''}`.trim();
+      go.textContent = '다시 시도';
+      prog.classList.add('hidden');
+    }
+    go.disabled = false;
+  });
+  document.addEventListener('keydown', onKey);
+  document.body.appendChild(back);
+  opened = back;
+  go.focus();
+}
+
 /** 예전 PWA 의 서비스 워커 · 캐시를 지운다(이제 쓰지 않는다). 서버의 /sw.js 도 스스로 해제하는 버전이다. */
 export function registerSW() {
   if (!('serviceWorker' in navigator)) return;

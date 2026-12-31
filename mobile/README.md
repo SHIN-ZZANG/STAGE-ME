@@ -56,3 +56,11 @@ gradlew.bat assembleDebug      # 시험용
 - 화면 끄기 · 다른 앱 · 앱 닫기에도 재생, 알림창 조절
 - 위젯 ⏮ ⏯ ⏭, 앱을 닫은 뒤 위젯 재생(마지막 목록 이어 듣기)
 - 비로그인 미리듣기 30초 멈춤 → 로그인 안내
+
+## 업데이트 알림
+
+- 관리자 화면 앱 탭에서 새 APK 를 배포하면, 예전 버전 앱을 여는 사람에게 "새 버전이 나왔어요" 창이 뜬다(`public/js/install.js` 의 `checkUpdate` — `/download/info.json` 의 versionCode 와 앱의 `StagePlayer.appInfo` 를 견준다).
+- [업데이트] → 앱이 APK 를 받아(진행 막대 · sha256 확인) 안드로이드 설치 화면을 띄운다(`StagePlayer.update`, `REQUEST_INSTALL_PACKAGES`). 처음 한 번은 "이 출처의 앱 허용"을 켜야 한다. 조용히 저절로 바뀌지는 않는다(스토어 밖 APK 는 사용자가 설치를 눌러야 한다).
+- v1.0 에는 appInfo · update 가 없다 — 웹이 그것으로 v1.0 을 알고 기본 브라우저로 `/download/` 를 연다.
+- "나중에"는 그 버전을 하루 동안 다시 묻지 않는다. 필수 업데이트(못 쓰게 막기)는 없다.
+- 버전은 `build.gradle` 의 versionCode · versionName 이 전부다 — 서버가 APK 에서 읽고, versionCode 가 이미 올린 것보다 낮으면 받지 않는다.

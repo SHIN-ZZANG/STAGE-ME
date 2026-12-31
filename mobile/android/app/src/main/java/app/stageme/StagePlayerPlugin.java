@@ -3,14 +3,18 @@ package app.stageme;
 import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
 import android.content.Intent;
+import android.content.pm.PackageInfo;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 
 import androidx.annotation.NonNull;
 import androidx.core.content.ContextCompat;
+import androidx.core.content.FileProvider;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.Player;
 import androidx.media3.session.MediaController;
@@ -27,8 +31,17 @@ import com.google.common.util.concurrent.ListenableFuture;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * 웹 화면(public/js/player.js) ↔ 재생 서비스. 웹은 window.Capacitor.nativePromise('StagePlayer', …) 로 부르고
@@ -238,6 +251,104 @@ public class StagePlayerPlugin extends Plugin {
         main.removeCallbacksAndMessages(null);
         if (future != null) MediaController.releaseFuture(future);
         controller = null;
+    }
+
+    // ---- 앱 업데이트(public/js/install.js 의 업데이트 알림) ----
+    private final ExecutorService updater = Executors.newSingleThreadExecutor();
+    private volatile boolean downloading = false;
+
+    /** 이 앱의 버전 — 웹이 /download/info.json 과 견준다. (v1.0 에는 이 메서드가 없다 — 웹은 그것으로 v1.0 을 안다) */
+    @PluginMethod
+    public void appInfo(PluginCall call) {
+        try {
+            PackageInfo pi = getContext().getPackageManager().getPackageInfo(getContext().getPackageName(), 0);
+            JSObject o = new JSObject();
+            o.put("versionName", pi.versionName);
+            o.put("versionCode", Build.VERSION.SDK_INT >= 28 ? pi.getLongVersionCode() : pi.versionCode);
+            call.resolve(o);
+        } catch (Exception e) {
+            call.reject("앱 정보를 읽지 못했습니다: " + e.getMessage());
+        }
+    }
+
+    /**
+     * 새 APK 를 받아 안드로이드 설치 화면을 띄운다. 진행은 'updateProgress' { ratio } 로 알린다.
+     * 결과 status: "installing"(설치 화면을 띄움) · "permission"(이 앱의 설치 허용이 꺼져 있어 설정 화면을 엶 — 켜고 다시 누른다).
+     * 우리 서버 주소만 받는다. sha256 을 주면 받은 파일을 견주어 다르면 버린다.
+     */
+    @PluginMethod
+    public void update(PluginCall call) {
+        String url = call.getString("url", "");
+        String sha = call.getString("sha256", "");
+        if (url == null || !url.startsWith(StageApi.BASE + "/")) { call.reject("받을 수 없는 주소입니다."); return; }
+        if (!getContext().getPackageManager().canRequestPackageInstalls()) {
+            try {
+                getActivity().startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getContext().getPackageName())));
+            } catch (ActivityNotFoundException e) {
+                Log.w(TAG, "설치 허용 설정을 열지 못했습니다: " + e.getMessage());
+            }
+            JSObject o = new JSObject();
+            o.put("status", "permission");
+            call.resolve(o);
+            return;
+        }
+        if (downloading) { call.reject("이미 받고 있습니다."); return; }
+        downloading = true;
+        updater.execute(() -> {
+            File f = new File(getContext().getCacheDir(), "update.apk");
+            HttpURLConnection c = null;
+            try {
+                c = (HttpURLConnection) new URL(url).openConnection();
+                c.setConnectTimeout(15_000);
+                c.setReadTimeout(30_000);
+                c.setRequestProperty("User-Agent", "StageMeApp/1 (Android)");
+                if (c.getResponseCode() != 200) throw new Exception("서버 응답 " + c.getResponseCode());
+                long total = c.getContentLengthLong();
+                MessageDigest md = MessageDigest.getInstance("SHA-256");
+                long got = 0, lastAt = 0;
+                try (InputStream in = c.getInputStream(); OutputStream out = new FileOutputStream(f)) {
+                    byte[] buf = new byte[64 * 1024];
+                    for (int n; (n = in.read(buf)) > 0; ) {
+                        out.write(buf, 0, n);
+                        md.update(buf, 0, n);
+                        got += n;
+                        long now = System.currentTimeMillis();
+                        if (total > 0 && now - lastAt > 200) {
+                            lastAt = now;
+                            JSObject p = new JSObject();
+                            p.put("ratio", (double) got / total);
+                            main.post(() -> notifyListeners("updateProgress", p));
+                        }
+                    }
+                }
+                StringBuilder hex = new StringBuilder();
+                for (byte b : md.digest()) hex.append(String.format("%02x", b));
+                if (!sha.isEmpty() && !sha.equalsIgnoreCase(hex.toString())) {
+                    f.delete();
+                    throw new Exception("받은 파일이 올라간 파일과 다릅니다. 다시 시도해 주세요.");
+                }
+                Uri uri = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", f);
+                Intent install = new Intent(Intent.ACTION_VIEW)
+                        .setDataAndType(uri, "application/vnd.android.package-archive")
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                main.post(() -> {
+                    downloading = false;
+                    try {
+                        getActivity().startActivity(install);
+                        JSObject o = new JSObject();
+                        o.put("status", "installing");
+                        call.resolve(o);
+                    } catch (Exception e) {
+                        call.reject("설치 화면을 열지 못했습니다: " + e.getMessage());
+                    }
+                });
+            } catch (Exception e) {
+                Log.w(TAG, "업데이트 받기 실패: " + e.getMessage());
+                main.post(() -> { downloading = false; call.reject(e.getMessage() == null ? "받지 못했습니다." : e.getMessage()); });
+            } finally {
+                if (c != null) c.disconnect();
+            }
+        });
     }
 
     // ---- 카카오톡 등 앱으로 넘어가는 주소 ----

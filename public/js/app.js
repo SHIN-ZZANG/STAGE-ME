@@ -141,6 +141,7 @@ async function loadMe() {
 
 async function boot() {
   pwa.registerSW(); // 예전 PWA 서비스 워커 정리
+  setTimeout(pwa.checkUpdate, 2500); // 안드로이드 앱 안이면 새 버전이 나왔는지(첫 화면이 뜬 뒤)
   player.init();
   back.init();
   try {

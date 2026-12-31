@@ -208,7 +208,8 @@ CREATE TABLE IF NOT EXISTS sm_play_stats (
 CREATE TABLE IF NOT EXISTS sm_app_releases (
   id             INT UNSIGNED NOT NULL AUTO_INCREMENT,
   platform       ENUM('ANDROID') NOT NULL DEFAULT 'ANDROID',
-  version        VARCHAR(20)  NOT NULL COMMENT '표시용 버전(예: 1.0.1) — 앱의 versionName 과 맞춘다',
+  version        VARCHAR(20)  NOT NULL COMMENT '표시용 버전(예: 1.0.1) — APK 안의 versionName 을 서버가 읽는다',
+  version_code   INT UNSIGNED NULL COMMENT 'APK 안의 versionCode — 앱이 업데이트할지 견준다(예전 줄은 NULL)',
   note           VARCHAR(200) NULL COMMENT '바뀐 내용 한 줄 — 내려받기 화면에 보인다',
   file_name      VARCHAR(64)  NULL COMMENT 'data/app 아래 파일 이름. 오래돼 정리한 파일은 NULL(이력은 남는다)',
   file_size      BIGINT UNSIGNED NOT NULL,

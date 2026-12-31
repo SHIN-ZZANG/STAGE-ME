@@ -26,7 +26,7 @@
 - 화면은 웹(Capacitor 가 `https://stage-me.app` 을 연다), **소리는 앱의 재생 서비스**(Media3) — 백그라운드 재생 · 알림창 · 홈 화면 위젯. 자세한 것은 `mobile/README.md`.
 - `public/js/player.js` 의 `NATIVE` 분기를 지키다 — 앱 안이면 `<audio>` 를 쓰지 않고 `StagePlayer` 플러그인으로 조종만 한다. 재생 기능을 고치면 두 경로(웹 · 앱)를 함께 본다.
 - 웹이 앱인지는 User-Agent 의 `StageMeApp/1` 로 안다(설치 안내 숨김). 카카오 로그인은 앱 안에서도 SDK 로 카카오톡을 연다(`intent:` 는 `StagePlayerPlugin.shouldOverrideLoad`).
-- 서명 키 `mobile/keys/` 는 절대 커밋하지 않는다. APK 는 관리자 화면 **앱** 탭에서 올린다(`src/lib/apk.js` — 이력 `sm_app_releases` · 기록 `sm_app_release_logs`, 파일 `data/app/` 최근 5개, 배포 중(LIVE)은 하나뿐) — `/download/` · 앱 설치 창에서 받는다.
+- 서명 키 `mobile/keys/` 는 절대 커밋하지 않는다. APK 는 관리자 화면 **앱** 탭에서 올린다(`src/lib/apk.js` — 이력 `sm_app_releases` · 기록 `sm_app_release_logs`, 파일 `data/app/` 최근 5개, 배포 중(LIVE)은 하나뿐) — `/download/` · 앱 설치 창에서 받는다. **버전은 사람이 적지 않고 서버가 APK 안에서 읽는다**(`src/lib/apkinfo.js`, 낮은 versionCode 는 거절). 앱을 열면 `install.js` 의 `checkUpdate` 가 새 버전을 알리고, 앱이 직접 받아 설치 화면을 띄운다(`StagePlayer.update`, v1.0 은 브라우저로).
 
 ## 실행
 

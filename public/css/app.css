@@ -634,3 +634,8 @@ body.np-open { overflow: hidden; }
 .app-dl-row.off { opacity: .55; }
 .app-dl-help { margin: 12px 0 16px; line-height: 1.6; }
 .app-dl-help a { text-decoration: underline; }
+/* 앱 업데이트 알림(install.js checkUpdate) */
+.app-up .app-dl-row { border-bottom: 0; }
+.app-up-note { margin: 0 0 12px; padding: 10px 12px; border-radius: var(--radius); background: var(--surface-2); line-height: 1.6; white-space: pre-line; }
+.app-up .progress { margin: 0 0 10px; }
+.app-up-msg { margin: 0 0 16px; line-height: 1.6; }

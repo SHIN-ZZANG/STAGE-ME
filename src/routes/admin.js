@@ -220,9 +220,10 @@ router.patch('/api/genres/:id', wrap(async (req, res) => {
 router.get('/api/app', wrap(async (req, res) => sendOk(res, await apk.adminInfo())));
 
 router.post('/api/app/apk', wrap(async (req, res) => {
-  const id = await apk.upload(req, { version: req.query.version, note: req.query.note, publish: req.query.publish !== '0', actorId: req.account.id });
-  log.info('APK 올림', { releaseId: id, version: req.query.version, publish: req.query.publish !== '0', by: req.account.id, reqId: req.id });
-  sendOk(res, await apk.adminInfo());
+  // 버전은 APK 안에서 읽는다(사람이 적은 값과 어긋나면 앱이 계속 업데이트하라고 묻게 된다)
+  const up = await apk.upload(req, { note: req.query.note, publish: req.query.publish !== '0', actorId: req.account.id });
+  log.info('APK 올림', { releaseId: up.id, version: up.version, versionCode: up.versionCode, publish: req.query.publish !== '0', by: req.account.id, reqId: req.id });
+  sendOk(res, { ...(await apk.adminInfo()), uploaded: up });
 }));
 
 router.post('/api/app/releases/:id/publish', wrap(async (req, res) => {

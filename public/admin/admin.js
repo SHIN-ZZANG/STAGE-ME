@@ -226,7 +226,7 @@ async function appTab() {
   const L = d.live;
   mount(main, html`<h1 class="page">안드로이드 앱</h1>
     <div class="box" style="max-width:900px">
-      ${L ? html`<div><b>지금 나가는 버전: v${L.version}</b> · ${fmtBytes(L.size)} · 다운로드 ${L.downloads.toLocaleString('ko-KR')}회 · ${fmtDate(L.publishedAt || L.uploadedAt)} 배포
+      ${L ? html`<div><b>지금 나가는 버전: v${L.version}</b>${L.versionCode ? ` (코드 ${L.versionCode})` : ''} · ${fmtBytes(L.size)} · 다운로드 ${L.downloads.toLocaleString('ko-KR')}회 · ${fmtDate(L.publishedAt || L.uploadedAt)} 배포
           ${L.note ? html`<div class="muted">${L.note}</div>` : ''}</div>
         <div class="ad-tools" style="margin:10px 0 0">
           <a class="btn sm ghost" href="/download/" target="_blank">내려받기 화면</a>
@@ -237,8 +237,7 @@ async function appTab() {
     <section class="box" style="max-width:900px;margin-top:16px">
       <h2 style="font-size:16px;margin:0 0 10px">새 APK 올리기</h2>
       <div class="ad-tools" style="margin:0 0 10px">
-        <input class="input" id="ap-version" placeholder="버전 예: 1.0.1" maxlength="20" style="min-width:140px;width:140px">
-        <input class="input" id="ap-note" placeholder="바뀐 내용 한 줄(선택) — 내려받기 화면에 보입니다" maxlength="200" style="flex:1">
+        <input class="input" id="ap-note" placeholder="바뀐 내용 한 줄(선택) — 내려받기 화면 · 앱의 업데이트 알림에 보입니다" maxlength="200" style="flex:1">
       </div>
       <div class="ad-tools" style="margin:0">
         <button class="btn primary sm" id="ap-pick">APK 파일 고르고 올리기</button>
@@ -247,7 +246,9 @@ async function appTab() {
       <div class="progress hidden" id="ap-prog" style="margin-top:10px"><i></i></div>
       <ul class="muted small" style="margin:12px 0 0;padding-left:18px;line-height:1.7">
         <li>올릴 파일: <code>mobile/android/app/build/outputs/apk/release/app-release.apk</code> (서명된 release 빌드)</li>
-        <li>새 버전을 빌드하기 전에 <code>mobile/android/app/build.gradle</code> 의 <b>versionCode 를 1 올려야</b> 기존 앱 위에 덮어 설치됩니다(versionName 도 같이).</li>
+        <li>버전은 적지 않습니다 — 서버가 APK 안의 versionName · versionCode 를 읽습니다.</li>
+        <li>새 버전을 빌드하기 전에 <code>mobile/android/app/build.gradle</code> 의 <b>versionCode 를 1 올려야</b> 기존 앱 위에 덮어 설치됩니다(versionName 도 같이). 낮은 versionCode 는 서버가 받지 않습니다.</li>
+        <li>배포하면 예전 버전 앱을 여는 사람에게 업데이트 알림이 뜹니다.</li>
         <li>같은 서명 키(<code>mobile/keys/</code>)로 만든 파일이어야 업데이트가 됩니다.</li>
         <li>파일은 최근 ${d.keepFiles}개만 보관합니다. 그보다 오래된 버전은 이력만 남고 다시 배포할 수 없습니다.</li>
       </ul>
@@ -256,7 +257,7 @@ async function appTab() {
     <h2 style="font-size:16px;margin:22px 0 10px">배포 이력</h2>
     <div class="ad-table-wrap" style="max-width:900px"><table class="ad"><thead><tr><th>버전</th><th>상태</th><th>바뀐 내용</th><th>크기</th><th>다운로드</th><th>올린 사람 · 날</th><th></th></tr></thead><tbody>
     ${d.releases.length ? d.releases.map((r) => html`<tr>
-      <td class="nowrap"><b>v${r.version}</b><div class="muted small mono" title="${r.sha256}">${r.sha256.slice(0, 12)}…</div></td>
+      <td class="nowrap"><b>v${r.version}</b>${r.versionCode ? html` <span class="muted small">코드 ${r.versionCode}</span>` : ''}<div class="muted small mono" title="${r.sha256}">${r.sha256.slice(0, 12)}…</div></td>
       <td class="nowrap">${r.status === 'LIVE' ? html`<span class="badge mint">배포 중</span>` : r.hasFile ? '대기' : html`<span class="muted">파일 정리됨</span>`}</td>
       <td>${r.note || ''}</td>
       <td class="nowrap">${fmtBytes(r.size)}</td>
@@ -275,11 +276,8 @@ async function appTab() {
     </tbody></table></div>`);
 
   main.querySelector('#ap-pick').addEventListener('click', async () => {
-    const version = main.querySelector('#ap-version').value.trim();
     const note = main.querySelector('#ap-note').value.trim();
     const publish = main.querySelector('#ap-publish').checked;
-    if (!/^\d{1,4}(\.\d{1,4}){0,3}$/.test(version)) { window.dlg.alert('버전을 1.0.1 처럼 적어 주세요.'); return; }
-    if (d.releases.some((r) => r.version === version) && !(await window.dlg.confirm(`v${version} 은 이미 올린 적이 있습니다. 같은 버전으로 또 올릴까요?`, '버전 확인'))) return;
     const f = await pickFile('.apk,application/vnd.android.package-archive');
     if (!f) return;
     if (!/\.apk$/i.test(f.name)) { window.dlg.alert('.apk 파일을 골라 주세요.'); return; }
@@ -287,9 +285,10 @@ async function appTab() {
     prog.classList.remove('hidden');
     main.querySelector('#ap-pick').disabled = true;
     try {
-      await upload(`${A}/app/apk?version=${encodeURIComponent(version)}&note=${encodeURIComponent(note)}&publish=${publish ? 1 : 0}`,
+      const res = await upload(`${A}/app/apk?note=${encodeURIComponent(note)}&publish=${publish ? 1 : 0}`,
         f, (r) => { prog.querySelector('i').style.width = `${Math.round(r * 100)}%`; });
-      toast(publish ? `v${version} 을 올리고 배포했습니다.` : `v${version} 을 올렸습니다(대기).`);
+      const v = res?.uploaded?.version || '';
+      toast(publish ? `v${v} 을 올리고 배포했습니다.` : `v${v} 을 올렸습니다(대기).`);
       appTab();
     } catch (err) {
       main.querySelector('#ap-pick').disabled = false;
