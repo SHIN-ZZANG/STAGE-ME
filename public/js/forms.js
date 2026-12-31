@@ -17,8 +17,6 @@ const LOGIN_ERRORS = {
   blocked: '이용이 정지된 계정입니다. 운영자에게 문의해 주세요.',
 };
 const IS_MOBILE = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-// 안드로이드 앱(mobile/) 안 — 카카오톡 앱으로 넘겼다 돌아오면 결과가 크롬으로 가 버린다. 앱 안에서는 웹 로그인 화면으로 간다.
-const IN_APP = /StageMeApp\//.test(navigator.userAgent);
 
 let kakaoSdk = null;
 function loadKakaoSdk() {
@@ -52,8 +50,9 @@ export function login(view) {
     <div class="fine">처음이면 로그인 후 계정명 · 닉네임을 정합니다.<br>시작하면 <a href="/terms/">이용약관</a> · <a href="/privacy/">개인정보처리방침</a>에 동의하게 됩니다.</div>
   </div></div>`);
 
-  // 휴대폰은 카카오톡 앱으로 바로 — SDK 와 state 를 미리 받아 둬야 누르는 순간 앱이 열린다.
-  if (IS_MOBILE && !IN_APP && state.kakao.easy) {
+  /* 휴대폰은 카카오톡 앱으로 바로 — SDK 와 state 를 미리 받아 둬야 누르는 순간 앱이 열린다.
+     안드로이드 앱(mobile/) 안도 같다: intent: 주소는 StagePlayerPlugin 이 열고, 결과는 SDK 가 이 화면에서 kauth 에 물어(code.json) 받는다. */
+  if (IS_MOBILE && state.kakao.easy) {
     let easy = null;
     Promise.all([loadKakaoSdk(), fetch(`/auth/kakao/prepare?r=${encodeURIComponent(r)}`).then((x) => x.json())])
       .then(([, j]) => { if (j?.success) easy = j.data; })
