@@ -6,8 +6,6 @@ import { sheet } from './components.js';
 
 const IS_IOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 const IS_MOBILE = IS_IOS || /Android/i.test(navigator.userAgent);
-// 안드로이드 앱(mobile/)의 웹뷰는 카카오톡을 여는 intent: 주소를 처리하지 못한다 — 앱 안에서는 카카오톡 버튼을 감춘다.
-const IN_APP = /StageMeApp\//.test(navigator.userAgent);
 
 // 로그인 화면(forms.js)과 같은 SDK. 버전을 바꾸면 두 곳을 함께 고친다.
 let sdk = null;
@@ -27,9 +25,10 @@ function loadKakaoSdk() {
 
 /** item = { heading, url, text, title, description, button }. text 는 문자 · 복사 · 인스타그램에 주소와 함께 넣는 문구, title 아래는 카톡 카드. */
 export function openShare(item) {
-  const jsKey = !IN_APP && state.kakao?.jsKey;
+  // 안드로이드 앱(mobile/) 안에서도 된다 — SDK 가 여는 intent: 주소를 StagePlayerPlugin 이 카카오톡으로 넘긴다.
+  const jsKey = state.kakao?.jsKey;
   const btns = [
-    jsKey && ['kakao', '카카오톡', 'kakao'],
+    jsKey && ['kakao', '카카오톡', 'kakaotalk'],
     ['insta', '인스타그램', 'instagram'],
     IS_MOBILE && ['sms', '문자', 'message'],
     ['copy', '복사', 'link'],

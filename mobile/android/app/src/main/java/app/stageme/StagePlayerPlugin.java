@@ -45,9 +45,26 @@ public class StagePlayerPlugin extends Plugin {
     private MediaController controller;
     private boolean visible = true;
 
+    /** 홈 화면 위젯의 목록 버튼이 앱을 열 때 붙이는 표시. */
+    static final String EXTRA_OPEN = "app.stageme.OPEN";
+
     @Override
     public void load() {
         connect();
+        if (getActivity() != null) openFrom(getActivity().getIntent());  // 앱이 꺼져 있다가 위젯으로 열린 경우
+    }
+
+    @Override
+    protected void handleOnNewIntent(Intent intent) {
+        super.handleOnNewIntent(intent);
+        openFrom(intent);  // 앱이 떠 있을 때 위젯으로 다시 연 경우
+    }
+
+    /** 위젯 목록 버튼 → 웹 화면이 재생 목록을 연다. 웹이 아직 듣지 않으면 들을 때까지 남겨 둔다. */
+    private void openFrom(Intent intent) {
+        if (intent == null || !"queue".equals(intent.getStringExtra(EXTRA_OPEN))) return;
+        intent.removeExtra(EXTRA_OPEN);  // 화면을 다시 만들 때 또 열리지 않게
+        notifyListeners("openQueue", new JSObject(), true);
     }
 
     private void connect() {

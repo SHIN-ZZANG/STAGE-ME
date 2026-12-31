@@ -40,7 +40,8 @@
   --danger-text: #c92a30;
   --kakao: #FEE500;
   --kakao-ink: #191600;
-  --insta: #c92d6b;
+  /* 인스타그램 로고 바탕 — 상표 색이라 그라데이션을 쓴다(장식이 아니다) */
+  --insta: radial-gradient(circle at 30% 107%, #fdf497 0%, #fdf497 5%, #fd5949 45%, #d6249f 60%, #285aeb 90%);
   --sms: #0e8a5f;
   --radius: 8px;
   --wrap: 1120px;
@@ -415,6 +416,8 @@ button.chip:hover { color: var(--text); background: var(--surface); }
 .share-ic { width: 48px; height: 48px; border-radius: 999px; display: grid; place-items: center; background: var(--surface-3); color: var(--text); }
 .share-ic svg { width: 22px; height: 22px; }
 .share-ic.kakao { background: var(--kakao); color: var(--kakao-ink); }
+.share-ic.kakao svg { width: 38px; height: 38px; }
+.share-ic.insta svg { width: 26px; height: 26px; }
 .share-ic.insta { background: var(--insta); color: var(--on-photo); }
 .share-ic.sms { background: var(--sms); color: var(--on-photo); }
 

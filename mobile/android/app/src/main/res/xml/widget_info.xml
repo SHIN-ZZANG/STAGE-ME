@@ -1,13 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 4 × 1 칸(가로로 늘릴 수 있다). 업데이트는 재생 서비스가 그때그때 한다(주기 갱신 없음). -->
+<!-- 기본 4 × 2 칸, 4 × 1 까지 줄이고 가로 · 세로로 늘릴 수 있다. 크기에 따라 큰 모양 · 작은 모양을 고른다(StageWidget.java).
+     업데이트는 재생 서비스가 그때그때 한다(주기 갱신 없음). -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/widget_desc"
-    android:initialLayout="@layout/widget_player"
+    android:initialLayout="@layout/widget_large"
     android:minWidth="250dp"
-    android:minHeight="80dp"
-    android:previewLayout="@layout/widget_player"
-    android:resizeMode="horizontal"
+    android:minHeight="110dp"
+    android:minResizeWidth="180dp"
+    android:minResizeHeight="40dp"
+    android:previewLayout="@layout/widget_large"
+    android:resizeMode="horizontal|vertical"
     android:targetCellWidth="4"
-    android:targetCellHeight="1"
+    android:targetCellHeight="2"
     android:updatePeriodMillis="0"
     android:widgetCategory="home_screen" />

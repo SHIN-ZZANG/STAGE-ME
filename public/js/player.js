@@ -89,6 +89,8 @@ async function natRestore() {
   }
   onNativeState(st);
   CAP.addListener('StagePlayer', 'state', onNativeState);
+  // 홈 화면 위젯의 목록 버튼 — 크게 보기 화면을 목록 보기로 연다(앱이 꺼져 있었으면 화면이 뜬 뒤에 온다)
+  CAP.addListener('StagePlayer', 'openQueue', () => openNowPlaying({ list: true }));
 }
 
 // ---------- 음원 ----------
@@ -445,10 +447,11 @@ let npList = false;     // 휴대폰에서 목록 보기로 바꿨는지
 
 const npEl = (id) => np?.querySelector(`#${id}`);
 
-export function openNowPlaying() {
+export function openNowPlaying({ list = false } = {}) {
+  if (np && list && !npList) npEl('np-listbtn')?.click();
   if (np || !S.track) return;
   queueEl.classList.add('hidden');
-  npList = false;
+  npList = list;
   np = document.createElement('div');
   np.className = 'sheet-backdrop np-backdrop';
   np.innerHTML = '<div class="np" role="dialog" aria-modal="true" aria-label="지금 재생 중"></div>';

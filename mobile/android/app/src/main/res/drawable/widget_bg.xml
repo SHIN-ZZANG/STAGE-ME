@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- 위젯 바탕 — 코드가 표지 대표색으로 칠한다(setColorFilter). 여기 색은 표지가 없을 때 · 미리보기용. -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <solid android:color="#F02A2B30" />
-    <corners android:radius="22dp" />
+    <solid android:color="#232428" />
+    <corners android:radius="24dp" />
 </shape>

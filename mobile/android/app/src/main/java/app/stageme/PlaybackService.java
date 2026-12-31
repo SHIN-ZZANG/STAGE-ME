@@ -8,6 +8,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.util.Log;
 
 import androidx.annotation.NonNull;
@@ -55,6 +56,7 @@ public class PlaybackService extends MediaSessionService {
     private MediaSession session;
     private ExoPlayer player;
     private final Handler main = new Handler(Looper.getMainLooper());
+    private long lastWidget = 0;
     private final ExecutorService bg = Executors.newSingleThreadExecutor();
 
     // 지금 곡의 재생 수 세기
@@ -179,6 +181,12 @@ public class PlaybackService extends MediaSessionService {
         }
 
         @Override
+        public void onPositionDiscontinuity(@NonNull Player.PositionInfo oldPos, @NonNull Player.PositionInfo newPos, int reason) {
+            // 앞뒤로 옮기면 위젯의 진행 막대 · 시간도 바로 맞춘다
+            if (reason == Player.DISCONTINUITY_REASON_SEEK) StageWidget.update(PlaybackService.this, player, player.isPlaying());
+        }
+
+        @Override
         public void onPlayerError(@NonNull PlaybackException error) {
             Log.w(TAG, "재생 오류: " + error.getMessage());
             MediaItem cur = player.getCurrentMediaItem();
@@ -222,6 +230,12 @@ public class PlaybackService extends MediaSessionService {
                     if (listenedMs >= need) countOnce();
                 }
                 if (System.currentTimeMillis() - lastSave > 10_000) save();
+                // 위젯 진행 막대 — 화면이 켜져 있고 위젯이 있을 때만 5초마다(경과 시간은 위젯이 스스로 센다)
+                if (System.currentTimeMillis() - lastWidget > 5_000) {
+                    lastWidget = System.currentTimeMillis();
+                    PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+                    if (pm != null && pm.isInteractive() && StageWidget.hasAny(PlaybackService.this)) StageWidget.update(PlaybackService.this, player, true);
+                }
             }
             main.postDelayed(this, 500);
         }
