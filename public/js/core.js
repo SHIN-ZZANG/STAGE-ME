@@ -251,4 +251,18 @@ export async function share(path, title) {
   else window.dlg.alert(url, '주소');
 }
 
+/** 뮤지션 초대 — 듣고 싶은 커버를 부른 사람에게 보낼 문구 + 초대 주소(/invite). 휴대폰은 공유 창, 아니면 복사. */
+export const INVITE_TEXT = '올려 주신 커버 잘 듣고 있어요. 화면을 끄고도 듣고 싶은데, 직접 부른 노래를 올리는 음악앱 STAGE-ME에도 올려 주실 수 있을까요?';
+export async function inviteMusician() {
+  const url = `${location.origin}/invite`;
+  if (navigator.share && /Mobi|Android|iPhone/i.test(navigator.userAgent)) {
+    try { await navigator.share({ text: INVITE_TEXT, url }); return; } catch (err) {
+      if (err.name === 'AbortError') return; // 사용자가 공유 창을 닫음. 그 밖의 실패는 복사로 넘어간다.
+    }
+  }
+  const text = `${INVITE_TEXT}\n${url}`;
+  if (await copyText(text)) toast('초대 문구를 복사했습니다. DM이나 메일에 붙여 넣으세요.');
+  else window.dlg.alert(text, '초대 문구');
+}
+
 export const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
