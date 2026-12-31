@@ -20,7 +20,6 @@ const ROUTES = [
   [/^\/settings\/?$/, () => forms.settings(view)],
   [/^\/onboarding\/?$/, () => forms.onboarding(view)],
   [/^\/login\/?$/, () => forms.login(view)],
-  [/^\/invite\/?$/, () => views.invite(view)],
   [/^\/@([^/]+)\/?$/, (m) => views.profile(view, decodeURIComponent(m[1]))],
   [/^\/playlist\/(\d+)\/?$/, (m) => views.playlist(view, m[1])],
   [/^\/track\/(\d+)\/?$/, (m) => views.track(view, m[1])],

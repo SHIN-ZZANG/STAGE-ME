@@ -96,18 +96,15 @@ async function metaFor(p) {
       type: 'music.song',
     };
   }
-  if (/^\/invite\/?$/.test(p)) {
-    return {
-      title: '직접 부른 노래를 STAGE-ME에 올려 보세요',
-      description: '커버곡과 자작곡을 올리는 음악앱입니다. 음원이나 영상 파일만 있으면 됩니다.',
-    };
-  }
   return undefined; // 미리보기가 없는 화면
 }
 
 // 화면이 처리하는 주소. 그 밖의 주소는 404 화면(SPA 가 "찾을 수 없음"을 그린다).
 const SPA_ROUTES = [/^\/$/, /^\/search\/?$/, /^\/library\/?$/, /^\/upload\/?$/, /^\/settings\/?$/, /^\/onboarding\/?$/,
-  /^\/login\/?$/, /^\/invite\/?$/, /^\/likes\/?$/, /^\/following\/?$/, /^\/@[^/]+\/?$/, /^\/playlist\/\d+\/?$/, /^\/track\/\d+\/?$/];
+  /^\/login\/?$/, /^\/likes\/?$/, /^\/following\/?$/, /^\/@[^/]+\/?$/, /^\/playlist\/\d+\/?$/, /^\/track\/\d+\/?$/];
+
+// 없앤 초대 안내 화면 — 이미 보낸 초대 링크는 홈으로 보낸다.
+router.get('/invite', (req, res) => res.redirect('/'));
 
 router.get('*', wrap(async (req, res, next) => {
   const p = req.path;

@@ -400,14 +400,7 @@ button.chip:hover { color: var(--text); background: var(--surface); }
   .chart .track { grid-template-columns: 24px 46px minmax(0, 1fr) auto; gap: 12px; padding: 7px 0; border-bottom: 0; }
 }
 
-/* 뮤지션 초대 */
-.cta .link { text-decoration: underline; }
 .cta .btn { flex: none; }
-.invite { max-width: 640px; line-height: 1.7; }
-.invite h2 { font-size: 18px; margin: 32px 0 8px; }
-.invite p { margin: 0 0 14px; }
-.invite ol { margin: 0 0 14px; padding-left: 22px; }
-.invite blockquote { margin: 0 0 14px; padding: 14px 16px; border-radius: 12px; background: var(--bg-2); border: 1px solid var(--line); }
 
 /* 공유 창(share.js) */
 .share-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 4px 0 12px; }
@@ -480,6 +473,7 @@ textarea.input { resize: vertical; min-height: 88px; }
 .more-fields { margin-top: 12px; }
 .more-fields summary { cursor: pointer; font-size: 13px; font-weight: 700; color: var(--text-2); padding: 4px 0; }
 .more-fields[open] summary { margin-bottom: 10px; }
+.more-fields ol { margin: 0; padding-left: 20px; font-size: 13px; line-height: 1.7; color: var(--text-2); }
 .orig-fields.hidden { display: none; }
 @media (max-width: 520px) { .row2 { grid-template-columns: 1fr; } }
 /* 곡 올리기 — 고른 파일 · 올리는 중 · 변환 중 · 준비됨 */

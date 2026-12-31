@@ -327,7 +327,9 @@ export async function uploadView(view) {
     <h1 class="page">곡 올리기</h1>
     <form class="form" id="up-form" novalidate>
       <div class="field"><span class="label">음원 파일</span><div id="up-file"></div>
-        <div class="hint">영상(mp4 · mov 등)을 올리면 소리만 뽑아 음원(mp3)으로 저장합니다. wav · flac 도 mp3 로 바꿔 둡니다.</div></div>
+        <div class="hint">영상(mp4 · mov 등)을 올리면 소리만 뽑아 음원(mp3)으로 저장합니다. wav · flac 도 mp3 로 바꿔 둡니다.</div>
+        <details class="more-fields"><summary>유튜브에 올린 내 노래가 있나요?</summary>
+          <ol><li>PC에서 유튜브 스튜디오(studio.youtube.com)의 콘텐츠를 엽니다.</li><li>영상의 ⋮ 메뉴에서 다운로드를 누릅니다.</li><li>받은 mp4 파일을 여기에 올립니다. 유튜브 주소로는 올릴 수 없습니다.</li></ol></details></div>
       <div class="field"><span class="label">표지 사진 <span class="muted small">(선택)</span></span><div id="up-cover"></div>
         <div class="hint">고르지 않으면 영상의 한 장면이나 음원에 들어 있는 앨범 그림을 씁니다. 나중에 곡 정보 수정에서 바꿀 수 있어요.</div></div>
       <div class="field"><label for="up-title">곡 제목</label><input class="input" id="up-title" maxlength="100" placeholder="예: 밤편지 (cover)"></div>

@@ -60,9 +60,10 @@ function shareBy(kind, item, jsKey, close) {
     try {
       if (!window.Kakao.isInitialized()) window.Kakao.init(jsKey);
       const link = { mobileWebUrl: url, webUrl: url };
+      // 카톡은 이미지를 카드 폭에 꽉 채운다 — 로고가 커 보이지 않게 여백을 둔 가로 이미지(800×400)를 쓴다. 카톡이 주소로 캐시하니 그림을 바꾸면 파일 이름도 바꾼다.
       window.Kakao.Share.sendDefault({
         objectType: 'feed',
-        content: { title: item.title, description: item.description, imageUrl: `${location.origin}/icons/icon-512.png`, link },
+        content: { title: item.title, description: item.description, imageUrl: `${location.origin}/share/invite-card.png`, imageWidth: 800, imageHeight: 400, link },
         buttons: [{ title: item.button, link }],
       });
       close(kind);
@@ -93,11 +94,11 @@ function shareBy(kind, item, jsKey, close) {
   }
 }
 
-/** 뮤지션 초대 — 듣고 싶은 커버를 부른 사람에게 보낼 문구 + 초대 주소(/invite). */
+/** 뮤지션 초대 — 듣고 싶은 커버를 부른 사람에게 보낼 문구 + 홈 주소. */
 export const INVITE_TEXT = '올려 주신 커버 잘 듣고 있어요. 화면을 끄고도 듣고 싶은데, 직접 부른 노래를 올리는 음악앱 STAGE-ME에도 올려 주실 수 있을까요?';
 export const inviteMusician = () => openShare({
   heading: '뮤지션 초대하기',
-  url: `${location.origin}/invite`,
+  url: `${location.origin}/`,
   text: INVITE_TEXT,
   title: '직접 부른 노래를 STAGE-ME에 올려 보세요',
   description: '커버곡과 자작곡을 올리는 음악앱입니다. 음원이나 영상 파일만 있으면 됩니다.',

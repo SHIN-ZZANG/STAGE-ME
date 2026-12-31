@@ -4,7 +4,7 @@ import { html, mount, ic, avatar, cover, fmtTime, fmtNum, fmtTotal, fmtDate, sta
 import * as player from './player.js';
 import { banner as installBanner } from './install.js';
 import { cropImage } from './cropper.js';
-import { inviteMusician, INVITE_TEXT } from './share.js';
+import { inviteMusician } from './share.js';
 import { channelLinks } from './channels.js';
 import { trackList, trackCards, playlistCard, personCard, editPlaylist, editTrack, deleteTrack, addToPlaylist, toggleLike, report, sheet, go } from './components.js';
 
@@ -34,7 +34,7 @@ export async function home(view) {
       <div class="home-col">
         <section class="section" id="sec-chart"><div class="section-head"><h2>인기 차트</h2><button class="pill" id="chart-play">${ic('play')}전체 듣기</button></div><div class="chart" id="popular">${loading()}</div></section>
         <section class="section" id="sec-people"><div class="section-head"><h2>새 뮤지션</h2></div><div id="creators"></div>
-          <div class="cta"><div><b>듣고 싶은 커버가 없나요?</b><span>부른 분을 초대해 보세요. <a class="link" href="/invite">초대 안내</a></span></div><button class="btn" id="home-invite">초대하기</button></div></section>
+          <div class="cta"><div><b>듣고 싶은 커버가 없나요?</b><span>부른 분을 초대해 보세요.</span></div><button class="btn" id="home-invite">초대하기</button></div></section>
       </div>
     </div>`);
   let chart = [];
@@ -139,41 +139,6 @@ export async function search(view) {
   input.addEventListener('input', live);
   $(view, '#s-form').addEventListener('submit', (e) => { e.preventDefault(); q = input.value; run(); });
   run();
-}
-
-// ---------- 뮤지션 초대 ----------
-/* 초대받은 사람이 여는 화면(비로그인 가능). 유튜브 링크는 받지 않으므로, 본인 영상을 스튜디오에서 받아 파일로 올리게 안내한다. */
-export function invite(view) {
-  document.title = '뮤지션 초대 — STAGE-ME';
-  const L = state.limits;
-  mount(view, html`<div class="invite">
-    <h1 class="page">직접 부른 노래를 STAGE-ME에 올려 보세요</h1>
-    <p>STAGE-ME는 뮤지션이 직접 부른 노래를 올리는 음악앱입니다. 올린 노래는 플레이리스트에 담아 화면을 끄고도 들을 수 있습니다.</p>
-    <a class="btn primary lg" href="${isMember() ? '/upload' : '/login?r=/upload'}">${isMember() ? '곡 올리기' : '시작하고 곡 올리기'}</a>
-
-    <h2>올리는 방법</h2>
-    <ol>
-      <li>카카오로 시작하고 닉네임과 계정명을 정합니다.</li>
-      <li>곡 올리기에서 음원이나 영상 파일을 고릅니다. 영상은 소리만 뽑아 음원으로 저장합니다.</li>
-      <li>곡 제목을 적고 커버곡인지 자작곡인지 고릅니다. 커버곡은 원곡 제목과 가수도 적습니다.</li>
-    </ol>
-    <p class="small muted">파일 하나에 ${L.mediaMB}MB, ${L.maxMinutes}분까지 올릴 수 있습니다.</p>
-
-    <h2>유튜브에 올린 내 노래라면</h2>
-    <p>유튜브 주소로는 올릴 수 없습니다. 원본 파일이 있으면 그대로 올리고, 없으면 PC에서 내 영상을 내려받아 올리세요.</p>
-    <ol>
-      <li>유튜브 스튜디오(studio.youtube.com)에서 콘텐츠를 엽니다.</li>
-      <li>영상의 ⋮ 메뉴에서 다운로드를 누릅니다.</li>
-      <li>받은 mp4 파일을 곡 올리기에서 고릅니다.</li>
-    </ol>
-    <p class="small muted">본인이 직접 부른 노래만 올려 주세요. 반주(MR)도 사용해도 되는 것이어야 합니다.</p>
-
-    <h2>다른 뮤지션 초대하기</h2>
-    <p>듣고 싶은 커버를 부른 분에게 아래 문구를 보내 보세요.</p>
-    <blockquote>${INVITE_TEXT}</blockquote>
-    <button class="btn" id="iv-send">${ic('share')}초대 문구 보내기</button>
-  </div>`);
-  $(view, '#iv-send').onclick = inviteMusician;
 }
 
 // ---------- 프로필 ----------
