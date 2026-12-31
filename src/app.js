@@ -34,12 +34,14 @@ const CSP = [
   "img-src 'self' data: blob:",
   "media-src 'self' blob:",
   // 카카오톡 앱 로그인은 SDK 가 이 화면에서 kauth 에 결과를 물어본다(code.json) — 막으면 로그인 화면에 그대로 머문다.
-  "connect-src 'self' https://kauth.kakao.com",
+  // 카카오톡 공유는 휴대폰에서 kapi 로 카드를 검사한 뒤 앱을 연다.
+  "connect-src 'self' https://kauth.kakao.com https://kapi.kakao.com",
   "style-src 'self' 'unsafe-inline'",
   "font-src 'self'",
   "object-src 'none'",
   "base-uri 'self'",
-  "form-action 'self' https://kauth.kakao.com",
+  // PC 의 카카오톡 공유는 새 창(sharer)으로 폼을 보내고, 로그인 전이면 accounts 로 넘어간다.
+  "form-action 'self' https://kauth.kakao.com https://sharer.kakao.com https://accounts.kakao.com",
   "frame-ancestors 'none'",
 ].join('; ');
 app.use((req, res, next) => {

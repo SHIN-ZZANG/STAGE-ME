@@ -101,7 +101,7 @@ router.get('/api/me', wrap(async (req, res) => {
   }
   sendOk(res, {
     me: me && { ...me, genreIds: genres },
-    kakao: { enabled: config.kakao.enabled, easy: config.kakao.easyEnabled },
+    kakao: { enabled: config.kakao.enabled, easy: config.kakao.easyEnabled, jsKey: config.kakao.jsKey }, // jsKey 는 공개 키 — 카카오톡 공유(share.js)가 쓴다
     previewSeconds: config.previewSeconds,
     limits: {
       mediaMB: Math.floor(config.upload.mediaMax / 1048576),

@@ -166,6 +166,8 @@ const P = {
   down: '<path d="m6 9 6 6 6-6"/>',
   shrink: '<path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/>',
   expand: '<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>',
+  instagram: '<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.2" cy="6.8" r="1.2" fill="currentColor" stroke="none"/>',
+  message: '<path d="M4 5h16v11H10l-5 4v-4H4z"/><path d="M8 9h8M8 12h5"/>',
   link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
   logout: '<path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 17l-5-5 5-5M5 12h11"/>',
   settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
@@ -249,20 +251,6 @@ export async function share(path, title) {
   }
   if (await copyText(url)) toast('주소를 복사했습니다.');
   else window.dlg.alert(url, '주소');
-}
-
-/** 뮤지션 초대 — 듣고 싶은 커버를 부른 사람에게 보낼 문구 + 초대 주소(/invite). 휴대폰은 공유 창, 아니면 복사. */
-export const INVITE_TEXT = '올려 주신 커버 잘 듣고 있어요. 화면을 끄고도 듣고 싶은데, 직접 부른 노래를 올리는 음악앱 STAGE-ME에도 올려 주실 수 있을까요?';
-export async function inviteMusician() {
-  const url = `${location.origin}/invite`;
-  if (navigator.share && /Mobi|Android|iPhone/i.test(navigator.userAgent)) {
-    try { await navigator.share({ text: INVITE_TEXT, url }); return; } catch (err) {
-      if (err.name === 'AbortError') return; // 사용자가 공유 창을 닫음. 그 밖의 실패는 복사로 넘어간다.
-    }
-  }
-  const text = `${INVITE_TEXT}\n${url}`;
-  if (await copyText(text)) toast('초대 문구를 복사했습니다. DM이나 메일에 붙여 넣으세요.');
-  else window.dlg.alert(text, '초대 문구');
 }
 
 export const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };

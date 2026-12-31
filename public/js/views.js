@@ -1,9 +1,10 @@
 /* 둘러보기 화면 — 홈 · 검색 · 프로필(/@handle) · 플레이리스트 · 곡 · 보관함 · 찾을 수 없음. */
 
-import { html, mount, ic, avatar, cover, fmtTime, fmtNum, fmtTotal, fmtDate, state, isMember, get, post, put, del, toast, showError, askLogin, share, inviteMusician, INVITE_TEXT, pickFile, squareJpeg, upload, debounce } from './core.js';
+import { html, mount, ic, avatar, cover, fmtTime, fmtNum, fmtTotal, fmtDate, state, isMember, get, post, put, del, toast, showError, askLogin, share, pickFile, squareJpeg, upload, debounce } from './core.js';
 import * as player from './player.js';
 import { banner as installBanner } from './install.js';
 import { cropImage } from './cropper.js';
+import { inviteMusician, INVITE_TEXT } from './share.js';
 import { trackList, trackCards, playlistCard, personCard, editPlaylist, editTrack, deleteTrack, addToPlaylist, toggleLike, report, sheet, go } from './components.js';
 
 const loading = () => html`<div class="loading"><div class="spinner"></div></div>`;
