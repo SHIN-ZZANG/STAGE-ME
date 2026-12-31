@@ -66,7 +66,7 @@ docker compose up -d --build
 
 - 업로드 파일은 `./data`, 로그는 `./logs` 에 남습니다(컨테이너를 다시 만들어도 유지). **`data/` 는 백업 대상입니다.**
 - `.app` 도메인은 HTTPS 로만 열립니다. 첫 배포 전에 Nginx 에 인증서를 붙이세요(`docs/nginx.stage-me.conf`).
-- Nginx 의 `client_max_body_size` 를 영상 한도(기본 300MB)보다 크게 둡니다.
+- Nginx 의 `client_max_body_size` 를 파일 한도(기본 400MB)보다 크게 둡니다.
 
 ## 폴더
 

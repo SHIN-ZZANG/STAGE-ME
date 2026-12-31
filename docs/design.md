@@ -43,7 +43,7 @@
 2. 변환(`src/lib/convert.js` → `media.js`) — ffprobe 로 소리가 있는지 · 길이(30분 한도)를 보고, 영상 · wav · flac 은 ffmpeg 로 mp3(192k), mp3 · m4a 는 그대로. 메타데이터(아이폰 영상의 GPS 위치 등)는 지운다. 영상 장면 · 앨범 그림을 표지 후보로 뽑는다. 한 번에 1개(`CONVERT_CONCURRENCY`), 진행률은 DB 에 → `READY` · `FAILED`
 3. `GET /api/uploads/:id` — 화면이 곡 정보를 쓰는 동안 1초마다 본다. 덜 끝났는데 올리기를 누르면 끝나는 대로 이어서 등록한다
 4. `POST /api/tracks` — 곡 정보 + 저작권 정보 + `uploadId`(READY)로 확정. 확정 안 한 업로드는 2시간 뒤 정리 배치가 지운다. 다른 파일로 바꾸면 `DELETE /api/uploads/:id`(하던 변환도 멈춘다)
-- 한도: 파일 300MB · 곡 30분 · 1인 2GB(`.env`). 저장 공간은 바꾼 음원 크기만 센다
+- 한도: 파일 400MB · 곡 30분 · 1인 2GB(`.env`). 저장 공간은 바꾼 음원 크기만 센다
 - 서버가 켜질 때: 변환 중이던 업로드를 다시 세우고, 예전 영상 곡(`source = 'VIDEO'`)을 음원으로 옮기고, 길이를 모르는 곡은 길이를 채운다(`jobs.js`)
 - 도커 이미지에 ffmpeg 가 들어 있다. 로컬은 ffmpeg 를 설치하거나 `FFMPEG_PATH` · `FFPROBE_PATH` 를 정한다. 없으면 기동 로그에 `[ERROR]` 가 남는다
 - 이미지는 화면이 canvas 로 정사각형 JPEG(512~800px)로 줄여 보낸다. 서버 한도 3MB

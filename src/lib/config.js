@@ -112,7 +112,7 @@ const MB = 1024 * 1024;
 const upload = {
   // 음원이든 영상이든 한도 하나 — 영상은 소리만 남기고 버리므로 저장 공간은 음원 크기만 쓴다.
   // 예전 이름(UPLOAD_VIDEO_MB)도 읽는다.
-  mediaMax: intEnv(process.env.UPLOAD_MEDIA_MB !== undefined ? 'UPLOAD_MEDIA_MB' : 'UPLOAD_VIDEO_MB', 300, 1, 4096) * MB,
+  mediaMax: intEnv(process.env.UPLOAD_MEDIA_MB !== undefined ? 'UPLOAD_MEDIA_MB' : 'UPLOAD_VIDEO_MB', 400, 1, 4096) * MB,
   imageMax: 3 * MB,
   quota: intEnv('STORAGE_QUOTA_MB', 2048, 10, 1024 * 1024) * MB,
 };
