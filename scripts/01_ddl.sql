@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS sm_members (
   nickname            VARCHAR(12)  NULL COMMENT '화면에 보이는 이름',
   nickname_key        VARCHAR(40)  NULL COMMENT '중복 판정용 — 공백 제거 · 소문자 · NFC',
   bio                 VARCHAR(300) NULL,
+  channels            VARCHAR(1500) NULL COMMENT '본인 채널 JSON — { instagram: url, youtube: url, … }',
   avatar_file         VARCHAR(64)  NULL COMMENT 'data/images 아래 파일 이름',
   is_private          TINYINT(1)   NOT NULL DEFAULT 0 COMMENT '계정 비공개 — 검색 · 프로필 · 곡 · 플레이리스트 모두 남에게 안 보인다',
   role                ENUM('USER','ADMIN') NOT NULL DEFAULT 'USER' COMMENT 'ADMIN 은 SQL 로만 정한다',

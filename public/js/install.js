@@ -121,20 +121,44 @@ function cmpVersion(a, b) {
   return 0;
 }
 
+let versionCache = null;
+
+/** { mine: 이 앱 버전, info: 배포 중인 버전(없으면 null), newer: 새 버전이 있는지 } — 앱 밖이면 null. 화면을 연 동안 한 번만 묻는다. */
+export function appVersion() {
+  if (!IN_APP || !window.Capacitor?.nativePromise) return Promise.resolve(null);
+  versionCache = versionCache || (async () => {
+    // v1.0 은 appInfo 가 없다 — Capacitor 는 없는 메서드를 부르면 로그만 남기고 답하지 않으므로(약속이 끝나지 않는다)
+    // 2초 안에 답이 없거나 실패하면 v1.0 으로 본다.
+    const OLD = { versionName: '1.0', versionCode: 1, old: true };
+    const [info, mine] = await Promise.all([
+      fetch('/download/info.json', { headers: { Accept: 'application/json' } }).then((r) => r.json()).then((j) => j?.data || null).catch(() => null),
+      Promise.race([
+        nativeCall('appInfo').catch(() => OLD),
+        new Promise((resolve) => { setTimeout(() => resolve(OLD), 2000); }),
+      ]),
+    ]);
+    const newer = !!info && (info.versionCode && mine.versionCode ? info.versionCode > mine.versionCode : cmpVersion(info.version, mine.versionName) > 0);
+    return { info, mine, newer };
+  })();
+  versionCache.catch(() => { versionCache = null; });
+  return versionCache;
+}
+
+/** 설정 화면의 [업데이트] — "나중에"를 눌렀어도 연다. */
+export function openUpdate(v) {
+  if (!opened && v?.newer) showUpdate(v.info, v.mine);
+}
+
 export async function checkUpdate() {
-  if (!IN_APP || !window.Capacitor?.nativePromise || opened) return;
+  if (opened) return;
   try {
-    const info = (await (await fetch('/download/info.json', { headers: { Accept: 'application/json' } })).json())?.data;
-    if (!info) return;
-    // v1.0 은 appInfo 가 없다(UNIMPLEMENTED)
-    const mine = await nativeCall('appInfo').catch(() => ({ versionName: '1.0', versionCode: 1, old: true }));
-    const newer = info.versionCode && mine.versionCode ? info.versionCode > mine.versionCode : cmpVersion(info.version, mine.versionName) > 0;
-    if (!newer) return;
+    const v = await appVersion();
+    if (!v?.newer) return;
     try {
       const later = JSON.parse(localStorage.getItem(LATER_KEY) || 'null');
-      if (later && later.v === info.version && later.until > Date.now()) return;
+      if (later && later.v === v.info.version && later.until > Date.now()) return;
     } catch { /* 저장 막힘 — 매번 묻는다 */ }
-    showUpdate(info, mine);
+    showUpdate(v.info, v.mine);
   } catch { /* 서버 · 앱 응답이 없으면 다음에 */ }
 }
 

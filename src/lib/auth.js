@@ -4,6 +4,7 @@
 import config from './config.js';
 import * as db from './db.js';
 import log from '../logger.js';
+import { readChannels } from './channels.js';
 import { makeSigner } from './sign.js';
 import { sendErr } from './http.js';
 
@@ -45,7 +46,7 @@ function parseCookies(req) {
   return out;
 }
 
-const ACCOUNT_COLS = `id, kakao_id, handle, nickname, bio, avatar_file, is_private, role, status, suspend_reason,
+const ACCOUNT_COLS = `id, kakao_id, handle, nickname, bio, channels, avatar_file, is_private, role, status, suspend_reason,
   nickname_changed_at, terms_agreed_at, created_at`;
 
 // 계정이 없어도 통과시킨다 — 비로그인도 듣고 둘러본다. 막는 것은 가드가 한다.
@@ -100,6 +101,7 @@ function meView(a) {
     handle: a.handle,
     nickname: a.nickname,
     bio: a.bio,
+    channels: readChannels(a.channels),
     avatarUrl: a.avatar_file ? `/img/${a.avatar_file}` : null,
     isPrivate: !!a.is_private,
     role: a.role,

@@ -4,6 +4,7 @@ import { html, mount, ic, avatar, cover, state, isMember, get, post, patch, del,
 import { genreOptions, go } from './components.js';
 import * as pwa from './install.js';
 import { cropImage } from './cropper.js';
+import { channelFields, readChannelFields } from './channels.js';
 
 const $ = (root, sel) => root.querySelector(sel);
 
@@ -227,6 +228,7 @@ export function settings(view) {
       <div class="field"><label for="st-nick">닉네임</label><input class="input" id="st-nick" maxlength="12" value="${me.nickname}"><div class="msg" id="st-nick-msg"></div><div class="hint">30일에 한 번 바꿀 수 있습니다.</div></div>
       <div class="field"><span class="label">내 장르 <span class="muted small">(1~5개)</span></span><div id="st-genres"></div></div>
       <div class="field"><label for="st-bio">소개</label><textarea class="input" id="st-bio" maxlength="300" rows="3">${me.bio || ''}</textarea></div>
+      <div class="field"><span class="label">내 채널 <span class="muted small">(선택)</span></span>${channelFields(me.channels)}<div class="hint">내 프로필에 버튼으로 보입니다. 본인 채널만 넣어 주세요.</div></div>
       <label class="switch"><span><b>계정 비공개</b><div class="muted small">켜면 검색에 나오지 않고, 내 프로필 · 플레이리스트 · 곡을 다른 사람이 볼 수 없습니다. 남의 플레이리스트에 담긴 내 곡도 재생되지 않습니다.</div></span><input type="checkbox" id="st-private" ${me.isPrivate ? 'checked' : ''}></label>
       <div class="actions" style="justify-content:flex-start"><button class="btn primary" type="submit">저장</button><a class="btn ghost" href="/@${me.handle}">내 프로필 보기</a></div>
     </form>
@@ -236,8 +238,8 @@ export function settings(view) {
       <div class="hint muted small" style="margin-top:8px">이 기기(브라우저)에만 저장됩니다. 위쪽의 해 · 달 버튼으로도 바로 바꿀 수 있습니다.</div>
     </section>
     <section class="section box" style="max-width:560px">
-      <div class="section-head"><h2 style="font-size:17px">앱 설치</h2></div>
-      ${pwa.isStandalone() ? html`<div class="small muted">지금 앱으로 열려 있습니다. ✓</div>`
+      <div class="section-head"><h2 style="font-size:17px">${pwa.isStandalone() ? '앱 정보' : '앱 설치'}</h2></div>
+      ${pwa.isStandalone() ? html`<div class="app-ver" id="st-appver"><div class="grow"><b>앱 버전</b><div class="small muted" id="st-appver-t">확인하는 중…</div></div></div>`
         : html`<div class="small muted" style="margin-bottom:10px">안드로이드 앱은 화면을 꺼도 계속 듣고, 홈 화면 위젯으로 재생을 조절할 수 있어요. 아이폰 앱은 제작 중입니다.</div>
           <button type="button" class="btn ghost" id="st-install">${ic('download')}앱 설치</button>`}
     </section>
@@ -250,6 +252,19 @@ export function settings(view) {
   genrePicker($(view, '#st-genres'), selected);
 
   $(view, '#st-install')?.addEventListener('click', () => pwa.install());
+  // 앱 안 — 지금 버전 · 새 버전(install.js appVersion). v1.0 은 버전을 알려 주지 못해 1.0 으로 본다.
+  if (pwa.isStandalone()) {
+    pwa.appVersion().then((v) => {
+      const box = $(view, '#st-appver');
+      if (!box?.isConnected) return;
+      if (!v) { $(view, '#st-appver-t').textContent = '확인하지 못했어요.'; return; }
+      mount(box, v.newer
+        ? html`<div class="grow"><b>앱 버전 v${v.mine.versionName}</b><div class="small muted">새 버전 v${v.info.version} 이 나왔어요.</div></div>
+            <button type="button" class="btn primary sm" id="st-update">${ic('download')}업데이트</button>`
+        : html`<div class="grow"><b>앱 버전 v${v.mine.versionName}</b><div class="small muted">${v.info ? '최신 버전이에요. ✓' : '지금 앱으로 열려 있어요. ✓'}</div></div>`);
+      $(view, '#st-update')?.addEventListener('click', () => pwa.openUpdate(v));
+    });
+  }
 
   // 화면 테마 — 고르는 즉시 바뀐다(저장 버튼과 무관). 칩 색은 아래 모듈 수준 리스너가 맞춘다.
   $(view, '#st-theme').addEventListener('click', (e) => {
@@ -263,7 +278,7 @@ export function settings(view) {
     const isPrivate = $(view, '#st-private').checked;
     if (isPrivate && !me.isPrivate && !(await window.dlg.confirm('계정을 비공개로 바꿀까요?\n검색 · 프로필에서 사라지고, 다른 사람의 플레이리스트에 담긴 내 곡도 재생되지 않습니다.', '계정 비공개'))) return;
     try {
-      await patch('/api/me', { nickname: $(view, '#st-nick').value, bio: $(view, '#st-bio').value, genreIds: [...selected], isPrivate });
+      await patch('/api/me', { nickname: $(view, '#st-nick').value, bio: $(view, '#st-bio').value, channels: readChannelFields(view), genreIds: [...selected], isPrivate });
       toast('저장했습니다.');
       window.dispatchEvent(new Event('sm:me'));
     } catch (err) { showError(err); }

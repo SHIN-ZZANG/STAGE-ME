@@ -11,6 +11,7 @@ import * as tracks from '../lib/tracks.js';
 import log from '../logger.js';
 import { AppError, sendOk, wrap } from '../lib/http.js';
 import * as v from '../lib/validate.js';
+import { packChannels } from '../lib/channels.js';
 import { memberSql } from '../lib/visibility.js';
 import { TRACK_COLS, img } from '../lib/views.js';
 import { assertGenres, dupMessage, nicknameTaken } from './auth.js';
@@ -21,7 +22,7 @@ const router = express.Router();
 
 const NICK_CHANGE_DAYS = 30;
 
-// PATCH /api/me { nickname, bio, genreIds, isPrivate } — 계정명은 바꾸지 않는다(주소라서).
+// PATCH /api/me { nickname, bio, channels, genreIds, isPrivate } — 계정명은 바꾸지 않는다(주소라서).
 router.patch('/api/me', auth.requireMember, wrap(async (req, res) => {
   const a = req.account;
   const b = req.body ?? {};
@@ -44,6 +45,7 @@ router.patch('/api/me', auth.requireMember, wrap(async (req, res) => {
     if (!sameKey) sets.push('nickname_changed_at = NOW()');
   }
   if (b.bio !== undefined) { sets.push('bio = ?'); params.push(v.text(b.bio, { label: '소개', max: 300 })); }
+  if (b.channels !== undefined) { sets.push('channels = ?'); params.push(packChannels(b.channels)); }
   if (b.isPrivate !== undefined) { sets.push('is_private = ?'); params.push(v.bool(b.isPrivate) ? 1 : 0); }
   const genreIds = b.genreIds !== undefined ? v.genreIds(b.genreIds) : null;
   if (genreIds) await assertGenres(genreIds);

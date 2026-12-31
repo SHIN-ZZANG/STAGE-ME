@@ -5,6 +5,7 @@ import * as player from './player.js';
 import { banner as installBanner } from './install.js';
 import { cropImage } from './cropper.js';
 import { inviteMusician, INVITE_TEXT } from './share.js';
+import { channelLinks } from './channels.js';
 import { trackList, trackCards, playlistCard, personCard, editPlaylist, editTrack, deleteTrack, addToPlaylist, toggleLike, report, sheet, go } from './components.js';
 
 const loading = () => html`<div class="loading"><div class="spinner"></div></div>`;
@@ -194,6 +195,7 @@ export async function profile(view, handle) {
         <h1>${m.nickname}</h1>
         <div class="line"><span>@${m.handle}</span>${d.genres.map((g) => html`<span class="chip static">${g.name}</span>`)}</div>
         ${m.bio ? html`<p class="bio">${m.bio}</p>` : ''}
+        ${channelLinks(m.channels, m.nickname) || (d.isMe ? html`<div class="channels"><a class="chip" href="/settings">${ic('plus')}내 채널 추가</a></div>` : '')}
         <div class="stats">
           <div><b>${fmtNum(d.tracks.length)}</b><span>곡</span></div>
           <div><b id="pf-followers">${fmtNum(d.counts.followers)}</b><span>팔로워</span></div>

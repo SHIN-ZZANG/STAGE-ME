@@ -63,4 +63,6 @@ gradlew.bat assembleDebug      # 시험용
 - [업데이트] → 앱이 APK 를 받아(진행 막대 · sha256 확인) 안드로이드 설치 화면을 띄운다(`StagePlayer.update`, `REQUEST_INSTALL_PACKAGES`). 처음 한 번은 "이 출처의 앱 허용"을 켜야 한다. 조용히 저절로 바뀌지는 않는다(스토어 밖 APK 는 사용자가 설치를 눌러야 한다).
 - v1.0 에는 appInfo · update 가 없다 — 웹이 그것으로 v1.0 을 알고 기본 브라우저로 `/download/` 를 연다.
 - "나중에"는 그 버전을 하루 동안 다시 묻지 않는다. 필수 업데이트(못 쓰게 막기)는 없다.
+- 앱 안 **설정 → 앱 정보**에 지금 버전과 새 버전이 보이고, 거기 [업데이트]는 "나중에"와 상관없이 업데이트 창을 연다(`install.js` 의 `appVersion` · `openUpdate`).
+- Capacitor 는 앱에 없는 메서드를 부르면 **답하지 않는다**(오류도 없이 약속이 끝나지 않는다) — 새 메서드를 웹에서 부를 때는 예전 앱을 생각해 시간 제한을 둔다.
 - 버전은 `build.gradle` 의 versionCode · versionName 이 전부다 — 서버가 APK 에서 읽고, versionCode 가 이미 올린 것보다 낮으면 받지 않는다.

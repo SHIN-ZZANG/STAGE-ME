@@ -43,6 +43,9 @@
   /* 인스타그램 로고 바탕 — 상표 색이라 그라데이션을 쓴다(장식이 아니다) */
   --insta: radial-gradient(circle at 30% 107%, #fdf497 0%, #fdf497 5%, #fd5949 45%, #d6249f 60%, #285aeb 90%);
   --sms: #0e8a5f;
+  --youtube: #ff0033;
+  --tiktok: #000000;
+  --soundcloud: #ff5500;
   --radius: 8px;
   --wrap: 1120px;
   --bar-h: 76px;
@@ -421,6 +424,19 @@ button.chip:hover { color: var(--text); background: var(--surface); }
 .share-ic.insta { background: var(--insta); color: var(--on-photo); }
 .share-ic.sms { background: var(--sms); color: var(--on-photo); }
 
+/* 본인 채널(channels.js) — 프로필 버튼 · 설정 입력 칸 */
+.channels { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.channels .chip svg { width: 14px; height: 14px; }
+.channel { width: 36px; height: 36px; flex: none; border-radius: 999px; display: grid; place-items: center; color: var(--on-photo); }
+.channel svg { width: 20px; height: 20px; }
+.channel.instagram { background: var(--insta); }
+.channel.youtube { background: var(--youtube); }
+.channel.tiktok { background: var(--tiktok); box-shadow: 0 0 0 1px var(--line); }
+.channel.soundcloud { background: var(--soundcloud); }
+.channel-fields { display: flex; flex-direction: column; gap: 8px; }
+.field .channel-field { display: flex; align-items: center; gap: 10px; margin: 0; font-weight: 400; }
+.channel-field .input { flex: 1; min-width: 0; }
+
 /* 폼 */
 .form { max-width: 560px; display: flex; flex-direction: column; gap: 18px; }
 .field label, .field .label { display: block; font-weight: 700; font-size: 14px; margin-bottom: 6px; }
@@ -639,3 +655,7 @@ body.np-open { overflow: hidden; }
 .app-up-note { margin: 0 0 12px; padding: 10px 12px; border-radius: var(--radius); background: var(--surface-2); line-height: 1.6; white-space: pre-line; }
 .app-up .progress { margin: 0 0 10px; }
 .app-up-msg { margin: 0 0 16px; line-height: 1.6; }
+/* 설정 — 앱 정보(지금 버전 · 새 버전) */
+.app-ver { display: flex; align-items: center; gap: 12px; }
+.app-ver .grow { flex: 1; min-width: 0; }
+.app-ver .btn { flex: none; }

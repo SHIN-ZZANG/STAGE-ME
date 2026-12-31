@@ -11,6 +11,7 @@ import * as tracks from '../lib/tracks.js';
 import log from '../logger.js';
 import { AppError, sendOk, wrap, idParam, paging } from '../lib/http.js';
 import * as v from '../lib/validate.js';
+import { readChannels } from '../lib/channels.js';
 import { memberSql, playlistSql, trackSql, vid } from '../lib/visibility.js';
 import { img } from '../lib/views.js';
 import { playlistCards } from './playlists.js';
@@ -66,7 +67,7 @@ router.get('/api/members/:handle', wrap(async (req, res) => {
   const viewer = req.account;
   const handle = v.normHandle(req.params.handle);
   const m = await db.one(
-    `SELECT m.id, m.handle, m.nickname, m.avatar_file, m.bio, m.is_private, m.activated_at
+    `SELECT m.id, m.handle, m.nickname, m.avatar_file, m.bio, m.channels, m.is_private, m.activated_at
        FROM sm_members m WHERE m.handle = ? AND ${memberSql('m', viewer)}`,
     [handle]
   );
@@ -90,7 +91,7 @@ router.get('/api/members/:handle', wrap(async (req, res) => {
   const trackList = await tracks.list(viewer, { where: 't.owner_id = ?', params: [m.id], order: 't.like_count DESC, t.created_at DESC', limit: 200 });
 
   sendOk(res, {
-    member: { id: m.id, handle: m.handle, nickname: m.nickname, avatarUrl: img(m.avatar_file), bio: m.bio, isPrivate: !!m.is_private, joinedAt: m.activated_at },
+    member: { id: m.id, handle: m.handle, nickname: m.nickname, avatarUrl: img(m.avatar_file), bio: m.bio, channels: readChannels(m.channels), isPrivate: !!m.is_private, joinedAt: m.activated_at },
     genres,
     counts: { followers: Number(counts.followers), following: Number(counts.following), likes: Number(counts.likes), plays: Number(counts.plays) },
     isMe,

@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { handleProblem, normHandle, nicknameProblem, nicknameKey, cleanNickname, genreIds, workInfo } from '../src/lib/validate.js';
+import { channelUrl, packChannels, readChannels } from '../src/lib/channels.js';
 import { detectMedia, detectImage, analyze, plan } from '../src/lib/filetype.js';
 import { monthStart, parseMonth } from '../src/lib/month.js';
 import { makeSigner } from '../src/lib/sign.js';
@@ -38,6 +39,28 @@ test('닉네임 규칙 · 중복 키', () => {
   assert.match(nicknameProblem('Stage Me'), /사용할 수 없는/);
   // 맥에서 온 풀어 쓴 한글(NFD)도 같은 이름
   assert.equal(nicknameKey('신짱'.normalize('NFD')), nicknameKey('신짱'));
+});
+
+test('본인 채널 — 정해 둔 사이트의 프로필 주소만, 정규 주소로', () => {
+  assert.equal(channelUrl('instagram', '@Shin.Zzang'), 'https://www.instagram.com/shin.zzang/');
+  assert.equal(channelUrl('instagram', 'instagram.com/shin?igsh=abc'), 'https://www.instagram.com/shin/');
+  assert.equal(channelUrl('youtube', 'https://m.youtube.com/@shin/videos'), 'https://www.youtube.com/@shin');
+  const ko = channelUrl('youtube', '@노래하는신짱');
+  assert.equal(channelUrl('youtube', ko), ko, '저장한 값을 다시 넣어도 같다');
+  assert.equal(channelUrl('youtube', decodeURIComponent(ko.replace('https://www.', ''))), ko, '화면에 풀어 보인 값도 같다');
+  assert.equal(channelUrl('youtube', 'youtube.com/channel/UC' + 'a'.repeat(22)), 'https://www.youtube.com/channel/UC' + 'a'.repeat(22));
+  assert.equal(channelUrl('tiktok', 'https://www.tiktok.com/@shin?lang=ko'), 'https://www.tiktok.com/@shin');
+  assert.equal(channelUrl('soundcloud', 'soundcloud.com/shin-zzang'), 'https://soundcloud.com/shin-zzang');
+  assert.equal(channelUrl('instagram', '  '), null);
+  for (const [k, s] of [
+    ['instagram', 'https://evil.com/shin'], ['instagram', 'https://instagram.com.evil.com/shin'], ['instagram', 'https://instagram.com@evil.com/x'],
+    ['instagram', 'https://www.instagram.com/p/Cabc/'], ['instagram', 'javascript:alert(1)'], ['instagram', 'javascript://instagram.com/x'],
+    ['youtube', 'https://www.youtube.com/watch?v=abc'], ['youtube', 'https://youtu.be/abc'], ['youtube', 'https://www.instagram.com/shin'],
+    ['tiktok', 'https://www.tiktok.com/@shin/video/1'], ['soundcloud', 'https://soundcloud.com/shin/song'], ['instagram', 'https://instagram.com/%E0%A4%A'],
+  ]) assert.throws(() => channelUrl(k, s), /채널 주소를 확인/, s);
+  assert.equal(packChannels({ instagram: '', evil: 'https://evil.com' }), null);
+  assert.deepEqual(readChannels(packChannels({ instagram: 'shin' })), { instagram: 'https://www.instagram.com/shin/' });
+  assert.deepEqual(readChannels('{깨짐'), {});
 });
 
 test('장르 1~5개', () => {
