@@ -1,0 +1,13 @@
+{
+  "appId": "app.stageme",
+  "appName": "STAGE-ME",
+  "webDir": "www",
+  "server": {
+    "url": "https://stage-me.app",
+    "allowNavigation": ["stage-me.app", "kauth.kakao.com", "accounts.kakao.com", "*.kakao.com"]
+  },
+  "android": {
+    "appendUserAgent": "StageMeApp/1",
+    "allowMixedContent": false
+  }
+}

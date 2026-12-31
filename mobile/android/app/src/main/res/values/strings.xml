@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">STAGE-ME</string>
+    <string name="title_activity_main">STAGE-ME</string>
+    <string name="package_name">app.stageme</string>
+    <string name="custom_url_scheme">app.stageme</string>
+    <string name="widget_label">STAGE-ME 플레이어</string>
+    <string name="widget_desc">지금 듣는 노래 · 이전 · 재생 · 다음</string>
+</resources>

@@ -138,4 +138,4 @@ async function sweepTmp(maxAgeMs = 6 * 3600 * 1000) {
   }
 }
 
-export { DIRS, ensureDirs, isFileName, saveImage, saveRaw, srcFile, removeFiles, sweepTmp };
+export { DIRS, ensureDirs, isFileName, receive, discard, saveImage, saveRaw, srcFile, removeFiles, sweepTmp };

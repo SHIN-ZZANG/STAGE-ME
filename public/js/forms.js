@@ -17,6 +17,8 @@ const LOGIN_ERRORS = {
   blocked: '이용이 정지된 계정입니다. 운영자에게 문의해 주세요.',
 };
 const IS_MOBILE = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+// 안드로이드 앱(mobile/) 안 — 카카오톡 앱으로 넘겼다 돌아오면 결과가 크롬으로 가 버린다. 앱 안에서는 웹 로그인 화면으로 간다.
+const IN_APP = /StageMeApp\//.test(navigator.userAgent);
 
 let kakaoSdk = null;
 function loadKakaoSdk() {
@@ -51,7 +53,7 @@ export function login(view) {
   </div></div>`);
 
   // 휴대폰은 카카오톡 앱으로 바로 — SDK 와 state 를 미리 받아 둬야 누르는 순간 앱이 열린다.
-  if (IS_MOBILE && state.kakao.easy) {
+  if (IS_MOBILE && !IN_APP && state.kakao.easy) {
     let easy = null;
     Promise.all([loadKakaoSdk(), fetch(`/auth/kakao/prepare?r=${encodeURIComponent(r)}`).then((x) => x.json())])
       .then(([, j]) => { if (j?.success) easy = j.data; })
@@ -237,8 +239,8 @@ export function settings(view) {
     <section class="section box" style="max-width:560px">
       <div class="section-head"><h2 style="font-size:17px">앱 설치</h2></div>
       ${pwa.isStandalone() ? html`<div class="small muted">지금 앱으로 열려 있습니다. ✓</div>`
-        : html`<div class="small muted" style="margin-bottom:10px">홈 화면에 추가하면 주소창 없이 앱처럼 바로 열립니다. 아이폰은 사파리, 안드로이드는 크롬 · 삼성 인터넷에서 설치할 수 있어요.</div>
-          <button type="button" class="btn ghost" id="st-install">${ic('download')}앱 설치하기</button>`}
+        : html`<div class="small muted" style="margin-bottom:10px">안드로이드 앱은 화면을 꺼도 계속 듣고, 홈 화면 위젯으로 재생을 조절할 수 있어요. 아이폰 앱은 제작 중입니다.</div>
+          <button type="button" class="btn ghost" id="st-install">${ic('download')}앱 설치</button>`}
     </section>
     <section class="section box" style="max-width:560px">
       <div class="section-head"><h2 style="font-size:17px">계정</h2></div>

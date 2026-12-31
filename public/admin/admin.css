@@ -21,4 +21,6 @@ table.ad tr:last-child td { border-bottom: 0; }
 table.ad td.nowrap { white-space: nowrap; }
 table.ad .cell-user { display: flex; align-items: center; gap: 8px; }
 table.ad .detail { max-width: 360px; white-space: pre-line; color: var(--text-2); }
+.mono { font-family: ui-monospace, Consolas, monospace; word-break: break-all; }
+table.ad th[scope], table.ad tr > th:first-child:not(:only-child) { white-space: nowrap; }
 .pager { display: flex; gap: 8px; align-items: center; justify-content: center; margin-top: 14px; color: var(--muted); font-size: 13px; }

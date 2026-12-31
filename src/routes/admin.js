@@ -12,6 +12,7 @@ import * as v from '../lib/validate.js';
 import { img } from '../lib/views.js';
 import { monthStart, parseMonth } from '../lib/month.js';
 import { STRIKE_LIMIT, strikesSql } from '../lib/strikes.js';
+import * as apk from '../lib/apk.js';
 
 const router = express.Router();
 router.use('/api', auth.requireAdmin);
@@ -213,6 +214,36 @@ router.patch('/api/genres/:id', wrap(async (req, res) => {
   sendOk(res, { ok: true });
 }));
 
+
+// ---- 안드로이드 앱(APK) ----
+// 관리자 화면 앱 탭 — 배포 이력(sm_app_releases) · 조작 기록 · 올리기(본문은 파일 바이트 그대로) · 배포 · 내리기 · 지우기.
+router.get('/api/app', wrap(async (req, res) => sendOk(res, await apk.adminInfo())));
+
+router.post('/api/app/apk', wrap(async (req, res) => {
+  const id = await apk.upload(req, { version: req.query.version, note: req.query.note, publish: req.query.publish !== '0', actorId: req.account.id });
+  log.info('APK 올림', { releaseId: id, version: req.query.version, publish: req.query.publish !== '0', by: req.account.id, reqId: req.id });
+  sendOk(res, await apk.adminInfo());
+}));
+
+router.post('/api/app/releases/:id/publish', wrap(async (req, res) => {
+  const id = idParam(req.params.id);
+  await apk.publish(id, req.account.id);
+  log.info('APK 배포', { releaseId: id, by: req.account.id, reqId: req.id });
+  sendOk(res, await apk.adminInfo());
+}));
+
+router.post('/api/app/unpublish', wrap(async (req, res) => {
+  await apk.unpublish(req.account.id);
+  log.info('APK 내림', { by: req.account.id, reqId: req.id });
+  sendOk(res, await apk.adminInfo());
+}));
+
+router.delete('/api/app/releases/:id', wrap(async (req, res) => {
+  const id = idParam(req.params.id);
+  await apk.remove(id, req.account.id);
+  log.info('APK 지움', { releaseId: id, by: req.account.id, reqId: req.id });
+  sendOk(res, await apk.adminInfo());
+}));
 
 // ---- 월별 재생 보고(저작권) ----
 /* sm_play_stats 를 달별로 — 화면 요약과 CSV. 곡이 지워졌어도 그 달 기록(재생할 때 적어 둔 곡 정보)은 남는다.

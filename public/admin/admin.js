@@ -1,6 +1,6 @@
 /* 관리자 화면 — 현황 · 신고 · 곡 · 회원 · 장르 · 재생 보고(저작권 이용 내역). 서버(/admin/api/*)가 ADMIN 만 통과시킨다. 화면이 감추는 것은 길잡이일 뿐. */
 
-import { html, mount, get, post, patch, del, toast, avatar, cover, fmtBytes, fmtTime, fmtDate, debounce } from '/js/core.js';
+import { html, mount, get, post, patch, del, upload, pickFile, toast, avatar, cover, fmtBytes, fmtTime, fmtDate, debounce } from '/js/core.js';
 
 const main = document.getElementById('ad-main');
 const A = '/admin/api';
@@ -217,7 +217,101 @@ async function genres() {
   }));
 }
 
-const VIEWS = { stats, reports, tracks, plays, members, genres };
+// ---------- 안드로이드 앱(APK) ----------
+/* 배포 이력(sm_app_releases)과 조작 기록. 올리면 바로 배포(또는 대기), 파일이 남은 아무 버전이나 다시 배포, 내리기, 잘못 올린 것 지우기. */
+const APP_ACTION = { UPLOAD: '올림', PUBLISH: '배포', UNPUBLISH: '내림', PRUNE: '파일 정리', DELETE: '지움' };
+
+async function appTab() {
+  const d = await get(`${A}/app`);
+  const L = d.live;
+  mount(main, html`<h1 class="page">안드로이드 앱</h1>
+    <div class="box" style="max-width:900px">
+      ${L ? html`<div><b>지금 나가는 버전: v${L.version}</b> · ${fmtBytes(L.size)} · 다운로드 ${L.downloads.toLocaleString('ko-KR')}회 · ${fmtDate(L.publishedAt || L.uploadedAt)} 배포
+          ${L.note ? html`<div class="muted">${L.note}</div>` : ''}</div>
+        <div class="ad-tools" style="margin:10px 0 0">
+          <a class="btn sm ghost" href="/download/" target="_blank">내려받기 화면</a>
+          <button class="btn sm danger" id="ap-unpublish">내리기</button></div>`
+        : html`<div class="muted">지금 나가는 APK 가 없습니다. 앱 설치 창의 다운받기가 "준비 중"으로 보입니다.</div>`}
+    </div>
+
+    <section class="box" style="max-width:900px;margin-top:16px">
+      <h2 style="font-size:16px;margin:0 0 10px">새 APK 올리기</h2>
+      <div class="ad-tools" style="margin:0 0 10px">
+        <input class="input" id="ap-version" placeholder="버전 예: 1.0.1" maxlength="20" style="min-width:140px;width:140px">
+        <input class="input" id="ap-note" placeholder="바뀐 내용 한 줄(선택) — 내려받기 화면에 보입니다" maxlength="200" style="flex:1">
+      </div>
+      <div class="ad-tools" style="margin:0">
+        <button class="btn primary sm" id="ap-pick">APK 파일 고르고 올리기</button>
+        <label class="check"><input type="checkbox" id="ap-publish" checked><span>올리고 바로 배포</span></label>
+      </div>
+      <div class="progress hidden" id="ap-prog" style="margin-top:10px"><i></i></div>
+      <ul class="muted small" style="margin:12px 0 0;padding-left:18px;line-height:1.7">
+        <li>올릴 파일: <code>mobile/android/app/build/outputs/apk/release/app-release.apk</code> (서명된 release 빌드)</li>
+        <li>새 버전을 빌드하기 전에 <code>mobile/android/app/build.gradle</code> 의 <b>versionCode 를 1 올려야</b> 기존 앱 위에 덮어 설치됩니다(versionName 도 같이).</li>
+        <li>같은 서명 키(<code>mobile/keys/</code>)로 만든 파일이어야 업데이트가 됩니다.</li>
+        <li>파일은 최근 ${d.keepFiles}개만 보관합니다. 그보다 오래된 버전은 이력만 남고 다시 배포할 수 없습니다.</li>
+      </ul>
+    </section>
+
+    <h2 style="font-size:16px;margin:22px 0 10px">배포 이력</h2>
+    <div class="ad-table-wrap" style="max-width:900px"><table class="ad"><thead><tr><th>버전</th><th>상태</th><th>바뀐 내용</th><th>크기</th><th>다운로드</th><th>올린 사람 · 날</th><th></th></tr></thead><tbody>
+    ${d.releases.length ? d.releases.map((r) => html`<tr>
+      <td class="nowrap"><b>v${r.version}</b><div class="muted small mono" title="${r.sha256}">${r.sha256.slice(0, 12)}…</div></td>
+      <td class="nowrap">${r.status === 'LIVE' ? html`<span class="badge mint">배포 중</span>` : r.hasFile ? '대기' : html`<span class="muted">파일 정리됨</span>`}</td>
+      <td>${r.note || ''}</td>
+      <td class="nowrap">${fmtBytes(r.size)}</td>
+      <td class="nowrap">${r.downloads.toLocaleString('ko-KR')}</td>
+      <td class="nowrap">${r.by ? `@${r.by}` : ''}<div class="muted">${fmtDate(r.uploadedAt)}</div></td>
+      <td class="nowrap">${r.status !== 'LIVE' && r.hasFile ? html`<button class="btn sm ghost" data-publish="${r.id}" data-v="${r.version}">이 버전 배포</button>` : ''}
+        ${r.status !== 'LIVE' ? html`<button class="btn sm danger" data-remove="${r.id}" data-v="${r.version}">지우기</button>` : ''}</td></tr>`)
+      : html`<tr><td colspan="7" class="muted" style="text-align:center;padding:30px">아직 올린 APK 가 없습니다.</td></tr>`}
+    </tbody></table></div>
+
+    <h2 style="font-size:16px;margin:22px 0 10px">조작 기록</h2>
+    <div class="ad-table-wrap" style="max-width:900px"><table class="ad"><thead><tr><th>언제</th><th>무엇</th><th>내용</th><th>누가</th></tr></thead><tbody>
+    ${d.logs.length ? d.logs.map((l) => html`<tr><td class="nowrap">${fmtDate(l.at)} ${new Date(l.at).toTimeString().slice(0, 5)}</td>
+      <td class="nowrap">${APP_ACTION[l.action] || l.action}</td><td>${l.detail || ''}</td><td class="nowrap">${l.by ? `@${l.by}` : ''}</td></tr>`)
+      : html`<tr><td colspan="4" class="muted" style="text-align:center;padding:20px">기록이 없습니다.</td></tr>`}
+    </tbody></table></div>`);
+
+  main.querySelector('#ap-pick').addEventListener('click', async () => {
+    const version = main.querySelector('#ap-version').value.trim();
+    const note = main.querySelector('#ap-note').value.trim();
+    const publish = main.querySelector('#ap-publish').checked;
+    if (!/^\d{1,4}(\.\d{1,4}){0,3}$/.test(version)) { window.dlg.alert('버전을 1.0.1 처럼 적어 주세요.'); return; }
+    if (d.releases.some((r) => r.version === version) && !(await window.dlg.confirm(`v${version} 은 이미 올린 적이 있습니다. 같은 버전으로 또 올릴까요?`, '버전 확인'))) return;
+    const f = await pickFile('.apk,application/vnd.android.package-archive');
+    if (!f) return;
+    if (!/\.apk$/i.test(f.name)) { window.dlg.alert('.apk 파일을 골라 주세요.'); return; }
+    const prog = main.querySelector('#ap-prog');
+    prog.classList.remove('hidden');
+    main.querySelector('#ap-pick').disabled = true;
+    try {
+      await upload(`${A}/app/apk?version=${encodeURIComponent(version)}&note=${encodeURIComponent(note)}&publish=${publish ? 1 : 0}`,
+        f, (r) => { prog.querySelector('i').style.width = `${Math.round(r * 100)}%`; });
+      toast(publish ? `v${version} 을 올리고 배포했습니다.` : `v${version} 을 올렸습니다(대기).`);
+      appTab();
+    } catch (err) {
+      main.querySelector('#ap-pick').disabled = false;
+      prog.classList.add('hidden');
+      fail(err);
+    }
+  });
+  main.querySelectorAll('[data-publish]').forEach((b) => b.addEventListener('click', async () => {
+    if (!(await window.dlg.confirm(`v${b.dataset.v} 을 배포할까요?\n지금 나가는 버전은 "대기"로 바뀝니다.`, '배포'))) return;
+    try { await post(`${A}/app/releases/${b.dataset.publish}/publish`); toast(`v${b.dataset.v} 을 배포했습니다.`); appTab(); } catch (err) { fail(err); }
+  }));
+  main.querySelectorAll('[data-remove]').forEach((b) => b.addEventListener('click', async () => {
+    if (!(await window.dlg.confirm(`v${b.dataset.v} 을 이력에서 지울까요?\n파일도 지워지고 되돌릴 수 없습니다(조작 기록에는 남습니다).`, '지우기', { danger: true, okLabel: '지우기' }))) return;
+    try { await del(`${A}/app/releases/${b.dataset.remove}`); toast('지웠습니다.'); appTab(); } catch (err) { fail(err); }
+  }));
+  main.querySelector('#ap-unpublish')?.addEventListener('click', async () => {
+    if (!(await window.dlg.confirm('APK 를 내릴까요?\n앱 설치 창의 다운받기가 "준비 중"으로 바뀝니다. 이력에서 다시 배포할 수 있습니다.', '내리기', { danger: true, okLabel: '내리기' }))) return;
+    try { await post(`${A}/app/unpublish`); toast('내렸습니다.'); appTab(); } catch (err) { fail(err); }
+  });
+}
+
+const VIEWS = { stats, reports, tracks, plays, app: appTab, members, genres };
 async function show(t) {
   tab = t;
   history.replaceState(null, '', `/admin/?t=${t}`);

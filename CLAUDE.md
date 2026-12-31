@@ -17,9 +17,16 @@
 - 서버 코드는 `console` 대신 `src/logger.js`. catch 에서 오류를 삼키지 않는다.
 - SQL 은 `scripts/01_ddl.sql` 하나로 관리한다. 운영 DB 변경은 `scripts/alter_YYYYMMDD_*.sql` 을 따로 둔다.
 - `public/icons/` 는 로고 담당 세션이 관리한다(파일 이름은 고정).
-- PWA — `public/sw.js`(서비스 워커) · `public/offline.html` · `public/js/install.js`(설치 버튼 · 아이폰 안내) · `manifest.webmanifest`. 서비스 워커는 **화면 · JS · CSS 를 언제나 네트워크 먼저** 받고 캐시는 오프라인일 때만 쓴다(캐시 먼저로 바꾸면 배포한 새 화면이 안 보인다). `/api` · `/media` · `/auth` 는 손대지 않는다. 미리 받는 목록(`SHELL`)을 바꾸면 `sw.js` 의 `VERSION` 을 올린다. `public/screenshots/` 는 설치 창 스크린샷(예시 데이터로 찍은 것). 앱으로 열 때의 로고 + 로딩 화면은 `public/js/splash.js`(stage-q 방식) — 앱(standalone)으로 연 첫 화면에서만, `app.js` 가 첫 화면을 그린 뒤 `window.smSplashDone()` 으로 걷는다(최소 1.2초 · 최대 6초).
+- **홈 화면 웹앱(PWA)은 없앴다**(2026-12-31). "앱 설치" 메뉴 · 설정은 `public/js/install.js` 의 가운데 창 — 안드로이드(APK 다운받기) · iOS(제작 중, 비활성). 안드로이드 휴대폰에만 홈 위 설치 띠. `public/sw.js` 는 예전 서비스 워커를 **스스로 해제**하는 파일이다 — 다시 캐시 · fetch 처리를 넣지 않는다(남은 사람이 없어지면 지워도 된다). manifest · 오프라인 화면 · PWA 로딩 화면은 없다.
 - 화면 테마는 기기 설정 따르기(기본) · 밝게 · 어둡게(차콜). `public/js/theme.js` 가 `<html data-theme>` 를 정하고 `app.css` 맨 위 변수만 바뀐다 — **CSS 에 색을 직접 적지 말고 변수를 쓴다.** 흰 바탕 위 강조 글자는 `--accent-text` · `--pink-text` · `--lilac-text`(로고 색 그대로는 너무 옅다). 로고는 `.only-light`(logo.png) · `.only-dark`(logo-dark.png) 두 장을 함께 둔다. **로고에 SVG 를 쓰지 않는다** — 휴대폰 브라우저의 강제 다크가 어두운 테마에서도 SVG 글자 색을 하얗게 뒤집는다(stage-q 도 PNG). 새 HTML 페이지는 `<head>` 에서 CSS 보다 먼저 `/js/theme.js` 를 싣는다.
 - 화면 디자인은 멜론처럼 표지 · 차트 중심이다 — 흰 바탕에 포인트색 하나(`--btn` · `--accent-text`), 글꼴은 본문 고딕 하나. PC 는 위쪽 메뉴(`#top-nav`), 휴대폰은 아래 메뉴. 색종이 · 카세트 그림 · 둥근 글꼴 · 굵은 검정 테두리 같은 장식을 쓰지 않는다(유치하다고 거부된 방향). 그라데이션은 사진 위 글자를 읽히게 하는 어둠막에만. 표지 없는 곡은 `cover(url, size, cls, id, title)` 가 id 로 고른 단색 바탕에 제목(작은 칸은 첫 글자)을 보인다. 홈은 곡이 5개보다 적으면 차트 · 장르를 감춘다(`FEW`).
+
+## 안드로이드 앱 (mobile/)
+
+- 화면은 웹(Capacitor 가 `https://stage-me.app` 을 연다), **소리는 앱의 재생 서비스**(Media3) — 백그라운드 재생 · 알림창 · 홈 화면 위젯. 자세한 것은 `mobile/README.md`.
+- `public/js/player.js` 의 `NATIVE` 분기를 지키다 — 앱 안이면 `<audio>` 를 쓰지 않고 `StagePlayer` 플러그인으로 조종만 한다. 재생 기능을 고치면 두 경로(웹 · 앱)를 함께 본다.
+- 웹이 앱인지는 User-Agent 의 `StageMeApp/1` 로 안다(설치 안내 숨김, 카카오 SDK 대신 웹 로그인).
+- 서명 키 `mobile/keys/` 는 절대 커밋하지 않는다. APK 는 관리자 화면 **앱** 탭에서 올린다(`src/lib/apk.js` — 이력 `sm_app_releases` · 기록 `sm_app_release_logs`, 파일 `data/app/` 최근 5개, 배포 중(LIVE)은 하나뿐) — `/download/` · 앱 설치 창에서 받는다.
 
 ## 실행
 

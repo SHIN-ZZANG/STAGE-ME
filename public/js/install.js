@@ -1,98 +1,114 @@
-/* 앱 설치(PWA) — 서비스 워커 등록 · 설치 버튼 · 아이폰 설치 안내.
-   - 안드로이드 · PC 크롬/엣지: 브라우저가 beforeinstallprompt 를 주면 그 이벤트를 잡아 두었다가 버튼에서 연다.
-   - 아이폰 · 아이패드 사파리: 설치 API 가 없어 "공유 → 홈 화면에 추가" 안내 창을 띄운다.
-   - 이미 앱으로 열었으면(standalone) 버튼을 보이지 않는다. */
+/* 앱 설치 — 안드로이드 앱(APK)만 나눠 준다. 홈 화면 웹앱(PWA)은 2026-12-31 에 없앴다.
+   - 위쪽 메뉴 · 설정의 "앱 설치" → 가운데 창: 안드로이드(다운받기) · iOS(제작 중, 누를 수 없음)
+   - 홈 위의 설치 띠는 안드로이드 휴대폰에서만(닫으면 30일 동안 안 보인다)
+   - 앱(mobile/) 안에서는 아무것도 보이지 않는다(User-Agent 의 StageMeApp/1).
+   - 예전에 PWA 로 설치해 둔 사람: 서비스 워커를 지우고(registerSW), 안드로이드면 새 앱을 권한다. */
 
-import { html, mount, ic, toast } from './core.js';
+import { html, raw, mount, ic, toast } from './core.js';
 
-let deferred = null;           // beforeinstallprompt 이벤트
-const listeners = new Set();
-const emit = () => listeners.forEach((fn) => { try { fn(); } catch { /* 화면이 바뀌었다 */ } });
+const UA = navigator.userAgent;
+const IN_APP = /StageMeApp\//.test(UA);
+export const isIOS = () => /iPhone|iPad|iPod/.test(UA) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isAndroid = () => /Android/i.test(UA);
+/** 예전 PWA 로 열었는지(홈 화면 아이콘) — 앱 안은 아니다. */
+const isOldPwa = () => !IN_APP && (window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true);
 
-export const isStandalone = () =>
-  window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true;
+/** 이미 앱 안이면 true(설정 화면이 "앱으로 열려 있음"을 보인다). */
+export const isStandalone = () => IN_APP;
 
-// iPadOS 13+ 는 사파리가 맥처럼 자신을 밝혀서 터치 여부로 함께 본다.
-export const isIOS = () =>
-  /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-const isIOSSafari = () => isIOS() && /Safari/.test(navigator.userAgent) && !/CriOS|FxiOS|EdgiOS|KAKAOTALK|Instagram|NAVER|FBAN|FBAV/.test(navigator.userAgent);
-const isInApp = () => /KAKAOTALK|Instagram|NAVER|FBAN|FBAV|Line\//i.test(navigator.userAgent);
+/** "앱 설치" 메뉴를 보일지 — 앱 안이 아니면 언제나. */
+export const canInstall = () => !IN_APP;
 
-/** 설치 버튼을 보일지 — 이미 설치했으면 false. */
-export function canInstall() {
-  if (isStandalone()) return false;
-  return !!deferred || isIOS() || isInApp();
+/** 예전 PWA 시절 화면들이 부르던 것 — 이제 바뀌는 일이 없다. */
+export function onChange() { return () => {}; }
+
+const ANDROID = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M17.6 9.48l1.84-3.18a.38.38 0 0 0-.66-.38l-1.86 3.22a11.4 11.4 0 0 0-9.84 0L5.22 5.92a.38.38 0 0 0-.66.38L6.4 9.48A10.8 10.8 0 0 0 1 18h22a10.8 10.8 0 0 0-5.4-8.52zM7 15.25a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5zm10 0a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5z"/></svg>';
+const APPLE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M16.37 12.6c-.02-2.2 1.8-3.26 1.88-3.31a4.05 4.05 0 0 0-3.19-1.73c-1.36-.14-2.65.8-3.34.8-.69 0-1.75-.78-2.88-.76A4.27 4.27 0 0 0 5.24 9.8c-1.54 2.67-.39 6.62 1.1 8.79.73 1.06 1.6 2.25 2.74 2.2 1.1-.04 1.51-.71 2.84-.71 1.32 0 1.7.71 2.86.69 1.18-.02 1.93-1.08 2.65-2.14a9.4 9.4 0 0 0 1.2-2.47 3.83 3.83 0 0 1-2.26-3.56zM14.2 6.13A3.86 3.86 0 0 0 15.1 3.3a3.93 3.93 0 0 0-2.55 1.32 3.68 3.68 0 0 0-.92 2.73 3.25 3.25 0 0 0 2.57-1.22z"/></svg>';
+
+let opened = null;
+
+/** 가운데 창 — 안드로이드 · iOS 두 줄. 배경을 눌러도 닫히지 않고 닫기 · Esc(휴대폰 뒤로가기)로만 닫힌다. */
+export function install() {
+  if (IN_APP || opened) return;
+  const back = document.createElement('div');
+  back.className = 'dlg-backdrop';
+  mount(back, html`<div class="dlg-box app-dl" role="dialog" aria-modal="true" aria-labelledby="appdl-t">
+    <h3 class="dlg-title" id="appdl-t">STAGE-ME 앱 설치</h3>
+    <div class="app-dl-row">
+      <span class="os">${raw(ANDROID)}</span>
+      <div class="grow"><b>안드로이드</b><div class="small muted" id="appdl-meta">위젯 · 백그라운드 재생</div></div>
+      <a class="btn primary sm" id="appdl-get" href="/download/stage-me.apk" download>${ic('download')}다운받기</a>
+    </div>
+    <div class="app-dl-row off" aria-disabled="true">
+      <span class="os">${raw(APPLE)}</span>
+      <div class="grow"><b>iOS</b><div class="small muted">제작 중이에요. 사파리에서 그대로 이용해 주세요.</div></div>
+      <button type="button" class="btn sm" disabled>제작 중</button>
+    </div>
+    <div class="small muted app-dl-help">받은 파일을 열고 "출처를 알 수 없는 앱 허용"을 켜면 설치돼요. <a href="/download/">설치 방법 자세히</a></div>
+    <div class="dlg-btns"><button type="button" class="dlg-btn" data-close>닫기</button></div>
+  </div>`);
+  const close = () => {
+    document.removeEventListener('keydown', onKey);
+    back.remove();
+    opened = null;
+  };
+  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  back.querySelector('[data-close]').addEventListener('click', close);
+  back.querySelector('#appdl-get').addEventListener('click', (e) => {
+    if (e.currentTarget.getAttribute('aria-disabled') === 'true') { e.preventDefault(); return; }
+    toast('내려받은 stage-me.apk 를 열어 설치하세요.');
+  });
+  document.addEventListener('keydown', onKey);
+  document.body.appendChild(back);
+  opened = back;
+  back.querySelector('[data-close]').focus();
+
+  // 서버에 APK 가 있는지 · 크기
+  fetch('/download/info.json', { headers: { Accept: 'application/json' } })
+    .then((r) => r.json())
+    .then((j) => {
+      if (!back.isConnected) return;
+      const meta = back.querySelector('#appdl-meta');
+      const get = back.querySelector('#appdl-get');
+      if (!j?.data) {
+        meta.textContent = '앱 파일을 준비하고 있어요.';
+        get.setAttribute('aria-disabled', 'true');
+        get.classList.add('disabled');
+        get.removeAttribute('href');
+        return;
+      }
+      meta.textContent = `위젯 · 백그라운드 재생 · ${j.data.version ? `v${j.data.version} · ` : ''}${(j.data.size / 1048576).toFixed(1)}MB`;
+    })
+    .catch(() => { /* 크기만 못 보일 뿐 */ });
 }
 
-/** 버튼이 바뀔 때(설치 가능해짐 · 설치됨) 화면이 다시 그린다. */
-export function onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); }
-
-export async function install() {
-  if (deferred) {
-    const ev = deferred;
-    deferred = null;
-    ev.prompt();
-    const choice = await ev.userChoice.catch(() => null);
-    if (choice?.outcome === 'accepted') toast('STAGE-ME 를 설치했습니다.');
-    emit();
-    return;
-  }
-  if (isInApp()) {
-    window.dlg.alert('카카오톡 · 인스타그램 같은 앱 안의 브라우저에서는 설치할 수 없어요.\n오른쪽 위(또는 아래) 메뉴에서 "다른 브라우저로 열기"를 누른 뒤\n크롬이나 사파리에서 설치해 주세요.', '앱 설치');
-    return;
-  }
-  if (isIOS()) {
-    window.dlg.alert(isIOSSafari()
-      ? '1. 아래(아이패드는 위) 가운데의 공유 버튼 □↑ 을 누르세요.\n2. 목록에서 "홈 화면에 추가"를 누르세요.\n3. 오른쪽 위 "추가"를 누르면 홈 화면에 STAGE-ME 가 생깁니다.'
-      : '아이폰 · 아이패드는 사파리에서만 설치할 수 있어요.\n이 주소를 사파리로 열고 공유 버튼 □↑ → "홈 화면에 추가"를 눌러 주세요.', '홈 화면에 추가하기');
-    return;
-  }
-  window.dlg.alert('브라우저 메뉴(⋮)에서 "앱 설치" 또는 "홈 화면에 추가"를 눌러 주세요.\n크롬 · 엣지 · 삼성 인터넷에서 설치할 수 있습니다.', '앱 설치');
-}
-
-/** 홈 화면 위에 한 번 보이는 설치 띠(휴대폰만). 닫으면 30일 동안 안 보인다. */
+/** 홈 위의 설치 띠 — 안드로이드 휴대폰(앱 밖)에서만. 예전 PWA 로 열었으면 새 앱으로 옮기라고 알린다. */
 export function banner(el) {
-  const KEY = 'sm_install_hide';
+  const KEY = 'sm_appdl_hide';
   let hidden = false;
   try { hidden = Number(localStorage.getItem(KEY) || 0) > Date.now(); } catch { /* 저장 막힘 */ }
-  const mobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || isIOS();
-  const paint = () => {
-    if (!el.isConnected) return;
-    if (hidden || !mobile || !canInstall()) { mount(el, ''); return; }
-    mount(el, html`<div class="install-bar">
-      <img src="/icons/icon-96.png" alt="" width="40" height="40">
-      <div class="grow"><b>STAGE-ME 앱으로 듣기</b><div class="small muted">홈 화면에 추가하면 앱처럼 바로 열려요.</div></div>
-      <button class="btn primary sm" data-act="install">설치</button>
-      <button class="icon-btn" data-act="close" aria-label="닫기">${ic('close')}</button></div>`);
-    el.querySelector('[data-act=install]').onclick = install;
-    el.querySelector('[data-act=close]').onclick = () => {
-      hidden = true;
-      try { localStorage.setItem(KEY, String(Date.now() + 30 * 864e5)); } catch { /* 이번만 닫힘 */ }
-      paint();
-    };
+  if (IN_APP || !isAndroid() || hidden) { mount(el, ''); return; }
+  const old = isOldPwa();
+  mount(el, html`<div class="install-bar">
+    <img src="/icons/icon-96.png" alt="" width="40" height="40">
+    <div class="grow"><b>${old ? '새 안드로이드 앱이 나왔어요' : 'STAGE-ME 안드로이드 앱'}</b>
+      <div class="small muted">${old ? '위젯 · 백그라운드 재생이 돼요. 설치한 뒤 이 아이콘은 지워 주세요.' : '화면을 꺼도 계속 듣고, 홈 화면 위젯으로 조절해요.'}</div></div>
+    <button class="btn primary sm" data-act="get">받기</button>
+    <button class="icon-btn" data-act="close" aria-label="닫기">${ic('close')}</button></div>`);
+  el.querySelector('[data-act=get]').onclick = install;
+  el.querySelector('[data-act=close]').onclick = () => {
+    try { localStorage.setItem(KEY, String(Date.now() + 30 * 864e5)); } catch { /* 이번만 닫힘 */ }
+    mount(el, '');
   };
-  paint();
-  const off = onChange(() => { if (!el.isConnected) { off(); return; } paint(); });
 }
 
-// ---------- 등록 ----------
-window.addEventListener('beforeinstallprompt', (e) => {
-  // 브라우저 기본 설치 띠 대신 우리 버튼에서 연다
-  e.preventDefault();
-  deferred = e;
-  emit();
-});
-window.addEventListener('appinstalled', () => {
-  deferred = null;
-  emit();
-});
-
-/** 서비스 워커 등록 — HTTPS(또는 localhost)에서만 된다. */
+/** 예전 PWA 의 서비스 워커 · 캐시를 지운다(이제 쓰지 않는다). 서버의 /sw.js 도 스스로 해제하는 버전이다. */
 export function registerSW() {
   if (!('serviceWorker' in navigator)) return;
-  const secure = location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname);
-  if (!secure) return;
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch(() => { /* 등록 실패해도 사이트는 그대로 돈다 */ });
-  });
+  navigator.serviceWorker.getRegistrations()
+    .then((regs) => Promise.all(regs.map((r) => r.unregister())))
+    .catch(() => {});
+  if (window.caches?.keys) {
+    caches.keys().then((keys) => Promise.all(keys.filter((k) => k.startsWith('stageme-')).map((k) => caches.delete(k)))).catch(() => {});
+  }
 }

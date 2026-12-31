@@ -11,3 +11,6 @@ db-mcp.json
 !README.md
 .DS_Store
 Thumbs.db
+
+# 안드로이드 앱(서버 이미지에 필요 없음)
+mobile

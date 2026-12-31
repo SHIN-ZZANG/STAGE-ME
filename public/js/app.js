@@ -66,7 +66,7 @@ document.addEventListener('click', (e) => {
   const url = new URL(a.href, location.href);
   if (url.origin !== location.origin) return;
   // 서버가 그리는 화면(로그인 왕복 · 관리자 · 약관)은 그대로 이동
-  if (/^\/(auth|admin|terms|privacy|copyright|api|media|img|icons)(\/|$)/.test(url.pathname)) return;
+  if (/^\/(auth|admin|terms|privacy|copyright|download|api|media|img|icons)(\/|$)/.test(url.pathname)) return;
   if (url.hash && url.pathname === location.pathname) return;
   e.preventDefault();
   navigate(url.pathname + url.search);
@@ -138,11 +138,9 @@ async function loadMe() {
   state.limits = d.limits;
 }
 
-// 설치할 수 있게 되거나 설치를 마치면 메뉴의 "앱 설치"를 다시 그린다.
-pwa.onChange(paintNav);
 
 async function boot() {
-  pwa.registerSW();
+  pwa.registerSW(); // 예전 PWA 서비스 워커 정리
   player.init();
   back.init();
   try {
@@ -151,12 +149,9 @@ async function boot() {
     // 인라인 onclick 은 CSP 가 막는다 — 이벤트를 붙인다.
     mount(view, html`<div class="empty" style="margin-top:40px">서버에 연결하지 못했습니다.<br>${err.message}<br><button class="btn" id="retry">다시 시도</button></div>`);
     document.getElementById('retry').addEventListener('click', () => location.reload());
-    window.smSplashDone?.();
     return;
   }
-  // 화면을 그리다 실패해도 로딩 화면이 걷혀야 오류가 보인다.
-  await route().finally(() => window.smSplashDone?.());
- 
+  await route();
   if (state.me?.status === 'ACTIVE' && new URLSearchParams(location.search).has('welcome')) toast('환영합니다!');
 }
 

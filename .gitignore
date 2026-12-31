@@ -20,3 +20,9 @@ db-mcp.json
 .DS_Store
 Thumbs.db
 *.tmp
+
+# 안드로이드 앱 — 서명 키(절대 커밋 금지) · 의존성 · 빌드 결과
+mobile/keys/
+mobile/node_modules/
+*.apk
+*.aab

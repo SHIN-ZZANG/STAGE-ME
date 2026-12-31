@@ -1,5 +1,6 @@
 /* 플레이어 — 올린 음원을 한 재생 목록으로 이어 재생한다(<audio> 하나). 영상 · 유튜브는 받지 않는다(올린 영상은 서버가 음원으로 바꾼다).
    - 주소는 재생할 때마다 서버가 서명해 준다(/api/tracks/:id/play).
+   - 안드로이드 앱(mobile/) 안에서는 소리를 앱의 재생 서비스가 낸다 — 이 파일은 조종 · 화면만(NATIVE). 그래야 화면을 닫아도 · 위젯에서도 이어진다.
    - 비로그인: 미리듣기 길이(기본 30초)에서 멈추고 가입을 권한다. 막는 장치가 아니라 안내다(서버 설계 문서 참고). */
 
 import { post, toast, askLogin, ic, html, mount, fmtTime, cover, isMember } from './core.js';
@@ -39,6 +40,56 @@ const listeners = new Set();
 export function subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); }
 const emit = () => listeners.forEach((fn) => { try { fn(S.track, S.playing); } catch { /* 화면이 바뀌었다 */ } });
 export const current = () => ({ track: S.track, playing: S.playing });
+
+// ---------- 앱(안드로이드) — 재생은 앱의 재생 서비스(mobile/android … PlaybackService)가 한다 ----------
+/* 앱에 넘기는 목록은 "재생 순서대로"(S.order 순서)라서 앱의 곡 번호 = S.pos 다. 셔플을 바꾸면 순서를 다시 넘긴다.
+   재생 수 · 미리듣기 멈춤도 앱이 한다(화면이 닫혀 있어도 세지게). */
+const CAP = window.Capacitor;
+const NATIVE = !!(CAP?.isNativePlatform?.() && CAP.isPluginAvailable?.('StagePlayer'));
+const nat = (method, opts = {}) => CAP.nativePromise('StagePlayer', method, opts)
+  .catch((err) => { toast(err?.message || '재생을 조절하지 못했습니다.', true); });
+const playOrder = () => S.order.map((i) => S.queue[i]);
+const natSync = (play = true, positionSec = 0) => nat('setQueue', { tracks: playOrder(), index: S.pos, positionSec, play });
+let natPrevTime = 0;
+
+function onNativeState(st) {
+  if (!st) return;
+  const t = st.count && S.order.length ? S.queue[S.order[st.index]] : null;
+  const changed = (t?.id ?? null) !== (S.track?.id ?? null);
+  Object.assign(S, {
+    pos: t ? st.index : S.pos,
+    track: t || (st.count ? S.track : null),
+    playing: !!st.playing,
+    loading: !!st.loading,
+    time: st.positionSec || 0,
+    duration: st.durationSec || t?.durationSec || 0,
+    preview: st.previewSeconds || null,
+    repeat: st.repeat || 'off',
+  });
+  // 미리듣기 끝 — 앱이 멈추고 처음으로 돌린다
+  if (S.preview && !st.playing && natPrevTime >= S.preview - 1.5 && S.time < 1) {
+    askLogin(`미리듣기 ${S.preview}초가 끝났습니다.
+로그인하면 전체 곡을 들을 수 있어요.`);
+  }
+  natPrevTime = S.time;
+  if (changed) { paintNow(); paintQueue(); emit(); }
+  paintState();
+  paintTime();
+}
+
+/** 앱 화면을 새로 열었을 때 — 재생 서비스가 틀고 있던 목록으로 아래 플레이어를 다시 그린다. */
+async function natRestore() {
+  // 로그인이 바뀌었을 수 있다(로그인 뒤 화면을 새로 연다) — 앱이 기억한 재생 주소를 버린다
+  await nat('resetSession');
+  const st = await nat('getState');
+  if (st?.queue?.length && st.queue.every((t) => t && t.id)) {
+    S.queue = st.queue;
+    S.order = st.queue.map((_, i) => i);
+    S.pos = st.index;
+  }
+  onNativeState(st);
+  CAP.addListener('StagePlayer', 'state', onNativeState);
+}
 
 // ---------- 음원 ----------
 {
@@ -84,6 +135,7 @@ export function playList(tracks, start = 0, { shuffle = false } = {}) {
   buildOrder(shuffle ? (start ? first : Math.floor(Math.random() * list.length)) : first);
   S.pos = 0;
   if (!shuffle) S.pos = S.order.indexOf(first);
+  if (NATIVE) { S.track = S.queue[S.order[S.pos]]; paintNow(); natSync(true); return; }
   go();
 }
 export const playTrack = (t) => playList([t], 0);
@@ -94,6 +146,7 @@ export function enqueue(t) {
   if (S.queue.some((q) => q.id === t.id)) { toast('이미 재생 목록에 있습니다.'); return; }
   S.queue.push(t);
   S.order.push(S.queue.length - 1);
+  if (NATIVE) nat('add', { track: t });
   toast('재생 목록에 담았습니다.');
   paintQueue();
 }
@@ -111,7 +164,9 @@ function buildOrder(firstIndex) {
 
 function go() {
   const t = S.queue[S.order[S.pos]];
-  if (t) startTrack(t);
+  if (!t) return;
+  if (NATIVE) { nat('skipTo', { index: S.pos }); return; }
+  startTrack(t);
 }
 
 async function startTrack(t, { resumeAt = 0, keepRetry = false } = {}) {
@@ -195,19 +250,23 @@ function failAndSkip(msg) {
 }
 
 export function pause() {
+  if (NATIVE) { nat('pause'); return; }
   audioEl.pause();
 }
 export function resume() {
   if (!S.track) return;
+  if (NATIVE) { nat('play'); return; }
   if (S.previewEnded) { S.previewEnded = false; seek(0); }
   audioEl.play().catch(() => toast('재생하지 못했습니다. 다시 눌러 주세요.', true));
 }
 export function toggle() { if (S.playing) pause(); else resume(); }
 export function next() {
+  if (NATIVE) { nat('next'); return; }
   if (S.pos < S.order.length - 1) { S.pos += 1; go(); }
   else if (S.repeat === 'all' && S.order.length) { S.pos = 0; go(); }
 }
 export function prev() {
+  if (NATIVE) { nat('prev'); return; }
   if (curTime() > 3 || S.pos <= 0) { seek(0); return; }
   S.pos -= 1;
   go();
@@ -215,6 +274,7 @@ export function prev() {
 export function seek(sec) {
   if (S.preview) sec = Math.min(sec, S.preview - 0.5);
   sec = Math.max(0, sec);
+  if (NATIVE) { S.time = sec; paintTime(); nat('seek', { sec }); return; }
   if (S.track) audioEl.currentTime = sec;
   S.lastT = sec;
   S.time = sec;
@@ -232,11 +292,13 @@ function toggleShuffle() {
   S.shuffle = !S.shuffle;
   const cur = S.order[S.pos];
   if (cur !== undefined) { buildOrder(cur); S.pos = S.shuffle ? 0 : S.order.indexOf(cur); }
+  if (NATIVE && S.track) natSync(S.playing, S.time);
   paintState();
   paintQueue();
 }
 function cycleRepeat() {
   S.repeat = { off: 'all', all: 'one', one: 'off' }[S.repeat];
+  if (NATIVE) nat('setRepeat', { mode: S.repeat });
   paintState();
 }
 
@@ -246,6 +308,7 @@ export function forget(trackId) {
   if (qi === -1) return;
   const playingIt = S.track?.id === trackId;
   const curQ = S.order[S.pos];
+  if (NATIVE) nat('remove', { index: S.order.indexOf(qi) });
   S.queue.splice(qi, 1);
   S.order = S.order.filter((i) => i !== qi).map((i) => (i > qi ? i - 1 : i));
   if (playingIt) {
@@ -258,6 +321,7 @@ export function forget(trackId) {
 
 export function stop() {
   S.loadSeq += 1;
+  if (NATIVE) nat('stop');
   stopAudio();
   Object.assign(S, { track: null, playing: false, loading: false, queue: [], order: [], pos: -1, time: 0, duration: 0 });
   paintNow();
@@ -513,7 +577,8 @@ document.addEventListener('keydown', (e) => {
 }, true);
 
 function updateMediaSession() {
-  if (!('mediaSession' in navigator)) return;
+  // 앱에서는 재생 서비스가 알림창 · 잠금 화면을 맡는다
+  if (NATIVE || !('mediaSession' in navigator)) return;
   const t = S.track;
   if (!t) { navigator.mediaSession.metadata = null; return; }
   const art = t.coverUrl ? [{ src: new URL(t.coverUrl, location.origin).href, sizes: '512x512' }] : [{ src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' }];
@@ -541,5 +606,6 @@ export function init() {
   paintNow();
   paintState();
   paintTime();
+  if (NATIVE) natRestore();
 }
 

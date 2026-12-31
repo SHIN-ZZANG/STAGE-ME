@@ -1,0 +1,9 @@
+/* 앱 내려받기 화면 — legal.css 위에 조금만 더한다. 색은 app.css 변수. */
+.dl-hero { display: flex; align-items: center; gap: 18px; margin: 8px 0 18px; }
+.dl-hero img { border-radius: 22px; box-shadow: 0 8px 24px var(--shadow); flex: none; }
+.dl-hero h1 { margin: 0 0 4px; }
+.dl-points { padding-left: 20px; }
+.dl-points li { margin: 6px 0; }
+.dl-note { padding: 12px 14px; border-radius: 12px; background: var(--bg-2); border: 1px solid var(--line); }
+.dl .btn.lg { display: inline-flex; margin: 8px 0 4px; }
+.dl .btn { text-decoration: none; }
