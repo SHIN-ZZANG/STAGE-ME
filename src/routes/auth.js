@@ -104,8 +104,8 @@ router.get('/api/me', wrap(async (req, res) => {
     kakao: { enabled: config.kakao.enabled, easy: config.kakao.easyEnabled },
     previewSeconds: config.previewSeconds,
     limits: {
-      audioMB: Math.floor(config.upload.audioMax / 1048576),
-      videoMB: Math.floor(config.upload.videoMax / 1048576),
+      mediaMB: Math.floor(config.upload.mediaMax / 1048576),
+      maxMinutes: Math.floor(config.media.maxSec / 60),
       imageMB: Math.floor(config.upload.imageMax / 1048576),
       quotaMB: Math.floor(config.upload.quota / 1048576),
     },
@@ -170,12 +170,14 @@ function dupMessage(err) {
 }
 
 // ---- 첫 로그인 추가 정보 ----
-// POST /api/onboarding { handle, nickname, genreIds[1~5], bio?, agree: true }
+// POST /api/onboarding { handle, nickname, genreIds[1~5], bio?, agree: true, age14: true }
 router.post('/api/onboarding', auth.requireSession, wrap(async (req, res) => {
   const a = req.account;
   if (a.status !== 'ONBOARDING') throw new AppError(409, '이미 가입을 마쳤습니다.');
   const b = req.body ?? {};
   if (!v.bool(b.agree)) throw new AppError(400, '이용약관 · 개인정보처리방침에 동의해 주세요.');
+  // 만 14세 미만은 보호자 동의가 필요해(개인정보 보호법) 받지 않는다.
+  if (!v.bool(b.age14)) throw new AppError(400, '만 14세 이상만 가입할 수 있습니다.');
 
   const hp = v.handleProblem(b.handle);
   if (hp) throw new AppError(400, hp);

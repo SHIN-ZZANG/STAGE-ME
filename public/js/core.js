@@ -61,9 +61,15 @@ export const del = (url, body) => api('DELETE', url, body);
 export const put = (url, body) => api('PUT', url, body ?? {});
 
 /** 파일 바이트를 그대로 올린다(XHR — 진행률을 보이려고). onProgress(0~1). */
-export function upload(url, blob, onProgress) {
+export function upload(url, blob, onProgress, { signal } = {}) {
   return new Promise((resolve, reject) => {
     const x = new XMLHttpRequest();
+    // 다른 파일로 바꾸면 올리던 것을 멈춘다
+    if (signal) {
+      if (signal.aborted) { reject(new ApiError('업로드를 취소했습니다.', 0, { aborted: true })); return; }
+      signal.addEventListener('abort', () => x.abort(), { once: true });
+    }
+    x.onabort = () => reject(new ApiError('업로드를 취소했습니다.', 0, { aborted: true }));
     x.open('POST', url);
     x.setRequestHeader('X-SM', '1');
     x.setRequestHeader('Content-Type', blob.type || 'application/octet-stream');
@@ -166,6 +172,7 @@ const P = {
   image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
   moon: '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>',
+  kakao: '<path fill="currentColor" stroke="none" d="M12 3C6.480 3 2 6.540 2 10.900c0 2.820 1.880 5.300 4.700 6.690l-.96 3.560c-.09.32.27.57.55.39l4.200-2.800c.49.05 1 .07 1.510.07 5.520 0 10-3.540 10-7.910S17.520 3 12 3z"/>',
   download: '<path d="M12 4v12m0 0-5-5m5 5 5-5"/><path d="M4 18v1a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-1"/>',
 };
 export function ic(name, cls = '') {
@@ -177,13 +184,17 @@ export function avatar(u, size = 40, cls = '') {
   const s = `width:${size}px;height:${size}px;font-size:${Math.round(size * 0.42)}px`;
   if (u?.avatarUrl) return html`<img class="avatar ${cls}" src="${u.avatarUrl}" alt="" style="${s}" loading="lazy">`;
   const ch = [...(u?.nickname || u?.handle || '?')][0].toUpperCase();
-  return html`<span class="avatar ph ${cls}" style="${s}" aria-hidden="true">${ch}</span>`;
+  // 계정명으로 바탕색을 고른다 — 같은 사람은 어디서나 같은 색
+  const c = [...(u?.handle || ch)].reduce((n, x) => n + x.codePointAt(0), 0) % COVER_COLORS;
+  return html`<span class="avatar ph c${c} ${cls}" style="${s}" aria-hidden="true">${ch}</span>`;
 }
-/** 표지 — 없으면 음표 자리. */
-export function cover(url, size, cls = '') {
+/** 표지 — 없으면 단색 바탕에 제목(작은 칸은 첫 글자, app.css 의 .ph 가 크기로 고른다).
+    seed(곡 · 플레이리스트 id)마다 색이 정해져 어디서나 같은 색이다. */
+const COVER_COLORS = 8;
+export function cover(url, size, cls = '', seed = 0, title = '') {
   const s = size ? `width:${size}px;height:${size}px` : '';
   if (url) return html`<img class="thumb ${cls}" src="${url}" alt="" style="${s}" loading="lazy">`;
-  return html`<span class="thumb ph ${cls}" style="${s}" aria-hidden="true">${ic('music')}</span>`;
+  return html`<span class="thumb ph c${(Number(seed) || 0) % COVER_COLORS} ${cls}" style="${s}" aria-hidden="true">${title ? html`<b>${title}</b><i>${[...title][0].toUpperCase()}</i>` : ic('music')}</span>`;
 }
 
 // ---------- 이미지 줄이기 ----------

@@ -1,11 +1,9 @@
 /* DB 행 → 화면에 보낼 모양. 민감 값(kakao_id · 파일 이름)은 여기서 빠진다. */
 
-import { thumbUrl } from './youtube.js';
-
 const img = (name) => (name ? `/img/${name}` : null);
 
 // 곡 목록 쿼리가 함께 읽는 칸 — 주인(m) 을 JOIN 한 상태여야 한다.
-const TRACK_COLS = `t.id, t.owner_id, t.title, t.original_artist, t.description, t.source, t.youtube_id, t.file_mime,
+const TRACK_COLS = `t.id, t.owner_id, t.title, t.work_type, t.original_title, t.original_artist, t.lyricist, t.composer, t.description, t.source, t.file_mime,
   t.file_size, t.duration_sec, t.cover_file, t.genre_id, t.is_public, t.is_hidden, t.hidden_reason, t.like_count, t.play_count,
   t.created_at, m.handle AS owner_handle, m.nickname AS owner_nickname, m.avatar_file AS owner_avatar`;
 
@@ -13,12 +11,16 @@ function trackView(r, { likedSet, me } = {}) {
   return {
     id: r.id,
     title: r.title,
+    // 자작곡(ORIGINAL) · 커버(COVER). 커버면 원곡 정보.
+    workType: r.work_type,
+    originalTitle: r.original_title,
     originalArtist: r.original_artist,
+    lyricist: r.lyricist,
+    composer: r.composer,
     description: r.description,
     source: r.source,
-    youtubeId: r.source === 'YOUTUBE' ? r.youtube_id : null,
     durationSec: r.duration_sec,
-    coverUrl: img(r.cover_file) || (r.source === 'YOUTUBE' ? thumbUrl(r.youtube_id) : null),
+    coverUrl: img(r.cover_file),
     genreId: r.genre_id,
     isPublic: !!r.is_public,
     isHidden: !!r.is_hidden,
@@ -58,11 +60,9 @@ function playlistCard(r) {
   };
 }
 
-/** 표지 없는 플레이리스트는 첫 곡의 표지를 빌린다(곡 cover_file 또는 유튜브 썸네일). */
-function firstCover(coverFile, source, youtubeId) {
-  if (coverFile) return img(coverFile);
-  if (source === 'YOUTUBE' && youtubeId) return thumbUrl(youtubeId);
-  return null;
+/** 표지 없는 플레이리스트는 첫 곡의 표지를 빌린다. */
+function firstCover(coverFile) {
+  return coverFile ? img(coverFile) : null;
 }
 
 export { img, TRACK_COLS, trackView, memberCard, playlistCard, firstCover };

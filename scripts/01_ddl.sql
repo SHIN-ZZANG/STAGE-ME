@@ -50,15 +50,21 @@ CREATE TABLE IF NOT EXISTS sm_member_genres (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- 곡. 공개 여부는 곡마다다(플레이리스트 공개와 별개). 남의 플레이리스트에는 공개 곡만 담긴다.
--- source: YOUTUBE(영상 ID 만 저장, 공식 플레이어로 재생) · AUDIO · VIDEO(서버에 올린 파일)
+-- source: AUDIO(서버에 올린 음원 — 영상 · wav · flac 은 올릴 때 mp3 로 바꿔 둔다).
+--         YOUTUBE · VIDEO 는 예전 곡만 남아 있다(2026-12-31 부터 받지 않음 — alter_20261231_audio_only.sql).
+-- 저작권 보고용: work_type(자작곡 · 커버), 커버면 원곡 제목 · 원곡 가수(필수) · 작사 · 작곡(선택).
 CREATE TABLE IF NOT EXISTS sm_tracks (
   id              INT UNSIGNED NOT NULL AUTO_INCREMENT,
   owner_id        INT UNSIGNED NOT NULL,
   title           VARCHAR(100) NOT NULL,
-  original_artist VARCHAR(100) NULL COMMENT '원곡 가수',
+  work_type       ENUM('ORIGINAL','COVER') NOT NULL DEFAULT 'COVER' COMMENT '자작곡 · 커버',
+  original_title  VARCHAR(100) NULL COMMENT '원곡 제목(커버)',
+  original_artist VARCHAR(100) NULL COMMENT '원곡 가수(커버)',
+  lyricist        VARCHAR(100) NULL COMMENT '원곡 작사(커버, 선택)',
+  composer        VARCHAR(100) NULL COMMENT '원곡 작곡(커버, 선택)',
   description     VARCHAR(1000) NULL,
   source          ENUM('YOUTUBE','AUDIO','VIDEO') NOT NULL,
-  youtube_id      CHAR(11)     NULL,
+  youtube_id      CHAR(11)     NULL COMMENT '예전 유튜브 곡만',
   file_name       VARCHAR(64)  NULL COMMENT 'data/media 아래 파일 이름 — 정적 서빙하지 않는다',
   file_mime       VARCHAR(40)  NULL,
   file_size       BIGINT UNSIGNED NOT NULL DEFAULT 0,
@@ -154,17 +160,46 @@ CREATE TABLE IF NOT EXISTS sm_reports (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- 업로드 대기 파일 — 파일을 먼저 올리고(POST /api/uploads) 곡 정보와 함께 확정한다(POST /api/tracks).
+-- 받은 원본은 data/tmp/<id>.src 에 두고 변환 차례를 기다린다(CONVERTING). 다 바꾸면 data/media 에 음원을 두고 READY.
+-- 영상이면 장면 한 장, 음원에 앨범 그림이 들어 있으면 그 그림을 표지 후보(cover_file)로 뽑아 둔다.
 -- 확정하지 않은 파일은 정리 배치가 2시간 뒤 지운다.
 CREATE TABLE IF NOT EXISTS sm_uploads (
-  id         CHAR(32)     NOT NULL,
-  member_id  INT UNSIGNED NOT NULL,
-  kind       ENUM('AUDIO','VIDEO') NOT NULL,
-  file_name  VARCHAR(64)  NOT NULL,
-  file_mime  VARCHAR(40)  NOT NULL,
-  file_size  BIGINT UNSIGNED NOT NULL,
-  created_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  id           CHAR(32)     NOT NULL,
+  member_id    INT UNSIGNED NOT NULL,
+  kind         ENUM('AUDIO','VIDEO') NOT NULL COMMENT '받은 원본 — 영상이어도 저장은 음원',
+  status       ENUM('CONVERTING','READY','FAILED') NOT NULL DEFAULT 'CONVERTING',
+  progress     TINYINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '변환 진행률(%)',
+  error        VARCHAR(300) NULL,
+  file_name    VARCHAR(64)  NULL COMMENT '바꾼 음원(READY 부터)',
+  file_mime    VARCHAR(40)  NULL,
+  file_size    BIGINT UNSIGNED NOT NULL COMMENT '변환 전에는 원본 크기 — 저장 공간 한도에 함께 센다',
+  duration_sec INT UNSIGNED NULL,
+  cover_file   VARCHAR(64)  NULL COMMENT '표지 후보(data/images)',
+  created_at   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   KEY ix_uploads_member (member_id),
   KEY ix_uploads_time (created_at),
+  KEY ix_uploads_status (status),
   CONSTRAINT fk_uploads_member FOREIGN KEY (member_id) REFERENCES sm_members (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 월별 곡별 재생 수 — 음악저작권 단체에 내는 이용 내역 보고용.
+-- 곡이 지워져도 보고는 남아야 해서 FK 를 걸지 않고, 곡 정보(제목 · 원곡 · 작사 · 작곡)를 재생할 때마다 함께 적어 둔다.
+-- 재생 1회 = 화면이 일정 시간 들은 뒤 부르는 /api/tracks/:id/played(같은 사람이 30분 안에 다시 들으면 세지 않음).
+CREATE TABLE IF NOT EXISTS sm_play_stats (
+  ym              DATE         NOT NULL COMMENT '그 달 1일(한국 시각)',
+  track_id        INT UNSIGNED NOT NULL,
+  plays           INT UNSIGNED NOT NULL DEFAULT 0 COMMENT '회원 재생(전곡)',
+  preview_plays   INT UNSIGNED NOT NULL DEFAULT 0 COMMENT '비로그인 미리듣기',
+  owner_id        INT UNSIGNED NULL,
+  owner_handle    VARCHAR(20)  NULL,
+  title           VARCHAR(100) NOT NULL,
+  work_type       ENUM('ORIGINAL','COVER') NOT NULL,
+  original_title  VARCHAR(100) NULL,
+  original_artist VARCHAR(100) NULL,
+  lyricist        VARCHAR(100) NULL,
+  composer        VARCHAR(100) NULL,
+  updated_at      DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (ym, track_id),
+  KEY ix_play_stats_track (track_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

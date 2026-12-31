@@ -1,12 +1,25 @@
 /* 프로세스 수준의 일만 둔다(리스닝 · 종료 신호 · 마지막 방어선). 미들웨어 · 라우터는 app.js 에. */
 
 import os from 'os';
+import { execFileSync } from 'child_process';
 
 import config from './lib/config.js';
 import app from './app.js';
 import * as db from './lib/db.js';
 import * as jobs from './lib/jobs.js';
 import log from './logger.js';
+
+/** ffmpeg 버전 한 줄 — 없으면 null. 기동 로그에 남긴다(업로드 변환이 이것에 기댄다). */
+function probeFfmpeg() {
+  try {
+    const out = execFileSync(config.media.ffmpeg, ['-hide_banner', '-version'], { timeout: 5000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }).toString();
+    const ver = /ffmpeg version (\S+)/.exec(out)?.[1];
+    return ver ? `ffmpeg ${ver}` : 'ffmpeg';
+  } catch {
+    return null;
+  }
+}
+const ffmpegVersion = probeFfmpeg();
 
 function lanAddresses() {
   return Object.values(os.networkInterfaces()).flat()
@@ -66,9 +79,11 @@ async function main() {
       ['db', `${config.db.user}@${config.db.host}:${config.db.port}/${config.db.database} · 풀 ${config.db.connectionLimit}`],
       ['kakao', config.kakao.enabled ? `on · 간편로그인(앱) ${config.kakao.easyEnabled ? 'on' : 'off (KAKAO_JS_KEY 없음)'} · 탈퇴 연결끊기 ${config.kakao.adminKey ? 'on' : 'off'}`
         : `off — 로그인 불가 (없음: ${config.kakao.missing.join(', ')})`],
-      ['upload', `음원 ${config.upload.audioMax / 1048576}MB · 영상 ${config.upload.videoMax / 1048576}MB · 1인 ${config.upload.quota / 1048576}MB · 미리듣기 ${config.previewSeconds}초`],
+      ['upload', `파일 ${config.upload.mediaMax / 1048576}MB · 곡 ${config.media.maxSec / 60}분 · 1인 ${config.upload.quota / 1048576}MB · 미리듣기 ${config.previewSeconds}초`],
+      ['convert', `${ffmpegVersion || `없음 — 파일을 올릴 수 없습니다 (${config.media.ffmpeg})`} · mp3 ${config.media.bitrate} · 동시 ${config.media.concurrency}`],
     ];
     log.info('서버 기동');
+    if (!ffmpegVersion) log.error('ffmpeg 를 찾지 못했습니다 — 곡 파일을 올리면 변환에 실패합니다. 설치하거나 FFMPEG_PATH · FFPROBE_PATH 를 정해 주세요.', { cmd: config.media.ffmpeg });
     const width = Math.max(...rows.map(([k]) => k.length));
     for (const [k, v] of rows) log.plain(`    ${k.padEnd(width)}  ${v}`);
     log.plain('');

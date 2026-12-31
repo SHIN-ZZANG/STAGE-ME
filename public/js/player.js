@@ -1,14 +1,11 @@
-/* 플레이어 하나가 유튜브 · 올린 음원 · 올린 영상을 한 재생 목록으로 이어 재생한다.
-   - 유튜브: 공식 IFrame 플레이어(보이는 창 — 약관). 음원만 뽑지 않는다.
-   - 파일: <audio> / <video>. 주소는 재생할 때마다 서버가 서명해 준다(/api/tracks/:id/play).
+/* 플레이어 — 올린 음원을 한 재생 목록으로 이어 재생한다(<audio> 하나). 영상 · 유튜브는 받지 않는다(올린 영상은 서버가 음원으로 바꾼다).
+   - 주소는 재생할 때마다 서버가 서명해 준다(/api/tracks/:id/play).
    - 비로그인: 미리듣기 길이(기본 30초)에서 멈추고 가입을 권한다. 막는 장치가 아니라 안내다(서버 설계 문서 참고). */
 
 import { post, toast, askLogin, ic, html, mount, fmtTime, cover, isMember } from './core.js';
 
 const $ = (id) => document.getElementById(id);
 const audioEl = $('audio-el');
-const videoEl = $('video-el');
-const box = $('mediabox');
 const bar = $('player');
 const queueEl = $('queue');
 
@@ -17,7 +14,6 @@ const S = {
   order: [],          // 재생 순서(queue 의 인덱스)
   pos: -1,            // order 안의 위치
   track: null,
-  engine: null,       // 'audio' | 'video' | 'yt'
   playing: false,
   loading: false,
   shuffle: false,
@@ -32,7 +28,6 @@ const S = {
   loadSeq: 0,
   volume: 0.8,
   muted: false,
-  small: false,
 };
 try {
   const v = Number(localStorage.getItem('sm_volume'));
@@ -45,89 +40,36 @@ export function subscribe(fn) { listeners.add(fn); return () => listeners.delete
 const emit = () => listeners.forEach((fn) => { try { fn(S.track, S.playing); } catch { /* 화면이 바뀌었다 */ } });
 export const current = () => ({ track: S.track, playing: S.playing });
 
-// ---------- 유튜브 ----------
-let ytReady = null;
-let yt = null;
-let ytTimer = null;
-function loadYT() {
-  if (ytReady) return ytReady;
-  ytReady = new Promise((resolve, reject) => {
-    window.onYouTubeIframeAPIReady = () => resolve();
-    const s = document.createElement('script');
-    s.src = 'https://www.youtube.com/iframe_api';
-    s.onerror = () => { ytReady = null; reject(new Error('유튜브 플레이어를 불러오지 못했습니다.')); };
-    document.head.appendChild(s);
-  });
-  return ytReady;
-}
-async function ytPlayer() {
-  await loadYT();
-  if (yt) return yt;
-  await new Promise((resolve) => {
-    yt = new window.YT.Player('yt-player', {
-      width: '100%', height: '100%',
-      playerVars: { playsinline: 1, rel: 0, modestbranding: 1, origin: location.origin },
-      events: {
-        onReady: () => resolve(),
-        onStateChange: (e) => {
-          if (S.engine !== 'yt') return;
-          const YS = window.YT.PlayerState;
-          if (e.data === YS.PLAYING) { S.playing = true; S.loading = false; }
-          else if (e.data === YS.PAUSED) S.playing = false;
-          else if (e.data === YS.BUFFERING) S.loading = true;
-          else if (e.data === YS.ENDED) { S.playing = false; onEnded(); }
-          paintState();
-        },
-        onError: (e) => {
-          if (S.engine !== 'yt') return;
-          const why = [101, 150].includes(e.data) ? '이 영상은 다른 사이트에서 재생할 수 없도록 설정되어 있습니다.' : '유튜브 영상을 재생하지 못했습니다.';
-          failAndSkip(why);
-        },
-      },
-    });
-  });
-  yt.setVolume(Math.round(S.volume * 100));
-  if (S.muted) yt.mute();
-  return yt;
-}
-
-// ---------- 파일 ----------
-for (const el of [audioEl, videoEl]) {
-  el.addEventListener('play', () => { if (engineEl() === el) { S.playing = true; paintState(); } });
-  el.addEventListener('pause', () => { if (engineEl() === el) { S.playing = false; paintState(); } });
-  el.addEventListener('waiting', () => { if (engineEl() === el) { S.loading = true; paintState(); } });
-  el.addEventListener('playing', () => { if (engineEl() === el) { S.loading = false; paintState(); } });
-  el.addEventListener('timeupdate', () => { if (engineEl() === el) tick(); });
-  el.addEventListener('loadedmetadata', () => { if (engineEl() === el) { S.duration = el.duration || S.track?.durationSec || 0; paintTime(); } });
-  el.addEventListener('ended', () => { if (engineEl() === el) { S.playing = false; onEnded(); } });
+// ---------- 음원 ----------
+{
+  const el = audioEl;
+  el.addEventListener('play', () => { if (S.track) { S.playing = true; paintState(); } });
+  el.addEventListener('pause', () => { if (S.track) { S.playing = false; paintState(); } });
+  el.addEventListener('waiting', () => { if (S.track) { S.loading = true; paintState(); } });
+  el.addEventListener('playing', () => { if (S.track) { S.loading = false; paintState(); } });
+  el.addEventListener('timeupdate', () => { if (S.track) tick(); });
+  el.addEventListener('loadedmetadata', () => { if (S.track) { S.duration = el.duration || S.track?.durationSec || 0; paintTime(); } });
+  el.addEventListener('ended', () => { if (S.track) { S.playing = false; onEnded(); } });
   el.addEventListener('error', () => {
-    if (engineEl() !== el || !el.getAttribute('src')) return;
+    if (!S.track || !el.getAttribute('src')) return;
     // 재생 주소가 만료됐을 수 있다 — 한 번 다시 받아 본다.
     if (!S._retried && S.track) { S._retried = true; const t = S.time; startTrack(S.track, { resumeAt: t, keepRetry: true }); return; }
     failAndSkip('파일을 재생하지 못했습니다. 이 브라우저가 지원하지 않는 형식일 수 있습니다.');
   });
 }
-const engineEl = () => (S.engine === 'audio' ? audioEl : S.engine === 'video' ? videoEl : null);
 
 // iOS 는 사용자가 누른 그 순간에만 소리를 낼 수 있다 — 서버를 기다리는 동안 그 권한이 사라지지 않게 미리 연다.
 let unlocked = false;
 function unlock() {
   if (unlocked) return;
   unlocked = true;
-  for (const el of [audioEl, videoEl]) {
-    try { el.muted = true; const p = el.play(); if (p) p.catch(() => {}); el.pause(); el.muted = S.muted; } catch { /* 무시 */ }
-  }
+  try { audioEl.muted = true; const p = audioEl.play(); if (p) p.catch(() => {}); audioEl.pause(); audioEl.muted = S.muted; } catch { /* 무시 */ }
 }
 
-function stopEngines() {
-  clearInterval(ytTimer);
-  ytTimer = null;
-  if (yt && yt.stopVideo) try { yt.stopVideo(); } catch { /* 준비 전 */ }
-  for (const el of [audioEl, videoEl]) {
-    el.pause();
-    el.removeAttribute('src');
-    el.load();
-  }
+function stopAudio() {
+  audioEl.pause();
+  audioEl.removeAttribute('src');
+  audioEl.load();
 }
 
 // ---------- 재생 흐름 ----------
@@ -175,7 +117,7 @@ function go() {
 async function startTrack(t, { resumeAt = 0, keepRetry = false } = {}) {
   const seq = ++S.loadSeq;
   if (!keepRetry) S._retried = false;
-  stopEngines();
+  stopAudio();
   Object.assign(S, { track: t, loading: true, playing: false, time: resumeAt, duration: t.durationSec || 0, listened: 0, lastT: resumeAt, counted: false, previewEnded: false });
   paintNow();
   paintState();
@@ -191,44 +133,23 @@ async function startTrack(t, { resumeAt = 0, keepRetry = false } = {}) {
   }
   if (seq !== S.loadSeq) return; // 그새 다른 곡을 눌렀다
   S.preview = info.previewSeconds || null;
-  S.engine = info.source === 'YOUTUBE' ? 'yt' : info.source === 'VIDEO' ? 'video' : 'audio';
-  showBox();
-
-  if (S.engine === 'yt') {
-    let p;
-    try { p = await ytPlayer(); } catch (err) { if (seq === S.loadSeq) failAndSkip(err.message); return; }
+  const el = audioEl;
+  el.src = info.url;
+  el.volume = S.volume;
+  el.muted = S.muted;
+  if (resumeAt) el.currentTime = resumeAt;
+  try {
+    await el.play();
+  } catch (err) {
     if (seq !== S.loadSeq) return;
-    p.loadVideoById({ videoId: info.youtubeId, startSeconds: resumeAt || 0 });
-    clearInterval(ytTimer);
-    ytTimer = setInterval(() => {
-      if (S.engine !== 'yt' || !yt?.getCurrentTime) return;
-      const d = yt.getDuration?.() || 0;
-      if (d && Math.abs(d - S.duration) > 1) { S.duration = d; reportDuration(d); }
-      tick();
-    }, 250);
-  } else {
-    const el = engineEl();
-    el.src = info.url;
-    el.volume = S.volume;
-    el.muted = S.muted;
-    if (resumeAt) el.currentTime = resumeAt;
-    try {
-      await el.play();
-    } catch (err) {
-      if (seq !== S.loadSeq) return;
-      S.loading = false;
-      paintState();
-      if (err?.name === 'NotAllowedError') toast('재생 버튼을 눌러 주세요.');
-    }
+    S.loading = false;
+    paintState();
+    if (err?.name === 'NotAllowedError') toast('재생 버튼을 눌러 주세요.');
   }
   updateMediaSession();
 }
 
-function curTime() {
-  if (S.engine === 'yt') return yt?.getCurrentTime?.() || 0;
-  const el = engineEl();
-  return el ? el.currentTime || 0 : 0;
-}
+const curTime = () => audioEl.currentTime || 0;
 
 /** 시간이 흐를 때마다 — 진행 막대 · 미리듣기 · 재생 수. */
 function tick() {
@@ -256,14 +177,6 @@ function countPlayed() {
   post(`/api/tracks/${S.track.id}/played`).catch(() => { /* 재생 수는 놓쳐도 된다 */ });
 }
 
-// 유튜브 곡은 올릴 때 길이를 모른다 — 주인이 처음 들을 때 알려 준다.
-function reportDuration(d) {
-  const t = S.track;
-  if (!t || t.durationSec || !t.isMine || !isMember()) return;
-  t.durationSec = Math.round(d);
-  post(`/api/tracks/${t.id}/duration`, { sec: Math.round(d) }).catch(() => {});
-}
-
 function onEnded() {
   countPlayed();
   if (S.repeat === 'one') { seek(0); resume(); return; }
@@ -282,17 +195,12 @@ function failAndSkip(msg) {
 }
 
 export function pause() {
-  if (S.engine === 'yt') yt?.pauseVideo?.();
-  else engineEl()?.pause();
+  audioEl.pause();
 }
 export function resume() {
   if (!S.track) return;
   if (S.previewEnded) { S.previewEnded = false; seek(0); }
-  if (S.engine === 'yt') yt?.playVideo?.();
-  else {
-    const el = engineEl();
-    if (el) el.play().catch(() => toast('재생하지 못했습니다. 다시 눌러 주세요.', true));
-  }
+  audioEl.play().catch(() => toast('재생하지 못했습니다. 다시 눌러 주세요.', true));
 }
 export function toggle() { if (S.playing) pause(); else resume(); }
 export function next() {
@@ -307,8 +215,7 @@ export function prev() {
 export function seek(sec) {
   if (S.preview) sec = Math.min(sec, S.preview - 0.5);
   sec = Math.max(0, sec);
-  if (S.engine === 'yt') yt?.seekTo?.(sec, true);
-  else { const el = engineEl(); if (el) el.currentTime = sec; }
+  if (S.track) audioEl.currentTime = sec;
   S.lastT = sec;
   S.time = sec;
   paintTime();
@@ -316,9 +223,8 @@ export function seek(sec) {
 function setVolume(v) {
   S.volume = Math.min(1, Math.max(0, v));
   S.muted = S.volume === 0;
-  audioEl.volume = videoEl.volume = S.volume;
-  audioEl.muted = videoEl.muted = S.muted;
-  if (yt?.setVolume) { yt.setVolume(Math.round(S.volume * 100)); if (S.muted) yt.mute(); else yt.unMute(); }
+  audioEl.volume = S.volume;
+  audioEl.muted = S.muted;
   try { localStorage.setItem('sm_volume', String(S.volume)); } catch { /* 저장 안 됨 */ }
   paintVolume();
 }
@@ -352,35 +258,13 @@ export function forget(trackId) {
 
 export function stop() {
   S.loadSeq += 1;
-  stopEngines();
-  Object.assign(S, { track: null, engine: null, playing: false, loading: false, queue: [], order: [], pos: -1, time: 0, duration: 0 });
-  box.classList.add('hidden');
+  stopAudio();
+  Object.assign(S, { track: null, playing: false, loading: false, queue: [], order: [], pos: -1, time: 0, duration: 0 });
   paintNow();
   paintState();
   paintQueue();
   emit();
 }
-
-// ---------- 영상 창 ----------
-function showBox() {
-  const visual = S.engine === 'yt' || S.engine === 'video';
-  box.classList.toggle('hidden', !visual);
-  box.classList.toggle('small', S.small);
-  $('yt-holder').classList.toggle('hidden', S.engine !== 'yt');
-  videoEl.classList.toggle('hidden', S.engine !== 'video');
-  mount($('mb-size'), ic(S.small ? 'expand' : 'shrink'));
-  mount($('mb-hide'), ic('close'));
-  $('mb-hide').setAttribute('aria-label', S.engine === 'yt' ? '재생 멈추고 닫기' : '영상 닫기(소리는 계속)');
-  // 곡 종류가 바뀌면(음원 ↔ 영상) 크게 보기의 커버 자리도 다시 그린다
-  npPaintNow();
-  placeBox();
-}
-$('mb-size').addEventListener('click', () => { S.small = !S.small; showBox(); });
-$('mb-hide').addEventListener('click', () => {
-  // 유튜브는 보이는 플레이어여야 해서 숨기지 않고 멈춘다. 올린 영상은 창만 닫고 소리는 이어진다.
-  if (S.engine === 'yt') stop();
-  else box.classList.add('hidden');
-});
 
 // ---------- 화면 ----------
 function renderBar() {
@@ -428,7 +312,7 @@ function renderBar() {
 function paintNow() {
   const t = S.track;
   bar.classList.toggle('idle', !t);
-  mount($('p-cover'), cover(t?.coverUrl, null));
+  mount($('p-cover'), cover(t?.coverUrl, null, '', t?.id, t?.title));
   $('p-title').textContent = t ? t.title : '재생 중인 곡이 없습니다';
   bar.querySelector('.p-now').style.cursor = t ? 'pointer' : 'default';
   mount($('p-sub'), t ? html`${t.owner?.nickname || ''}${t.originalArtist ? ` · 원곡 ${t.originalArtist}` : ''}${!isMember() ? html`<span class="preview-tag">미리듣기</span>` : ''}` : '');
@@ -481,7 +365,7 @@ function paintQueue() {
     <header><span>재생 목록 · ${rows.length}곡</span><button class="icon-btn" id="q-close" aria-label="닫기">${ic('close')}</button></header>
     <div class="list tracks">${rows.length ? rows.map(({ t, i }) => html`
       <div class="track ${i === S.pos ? 'now' : ''}" data-i="${i}">
-        <span class="no">${i + 1}</span>${cover(t.coverUrl, 48)}
+        <span class="no">${i + 1}</span>${cover(t.coverUrl, 48, '', t.id, t.title)}
         <div class="meta"><div class="t">${t.title}</div><div class="s">${t.owner?.nickname || ''}</div></div>
         <div class="right"><span class="dur">${fmtTime(t.durationSec)}</span></div>
       </div>`) : html`<div class="empty">재생 목록이 비어 있습니다.</div>`}</div>`);
@@ -491,14 +375,11 @@ function paintQueue() {
 
 // ---------- 크게 보기(멜론의 재생 화면) ----------
 /* 아래 플레이어를 누르면 전체 화면으로 — 큰 커버 · 진행 막대 · 이전/재생/다음 · 셔플/반복 · 좋아요/담기 · 재생 목록.
-   유튜브 · 올린 영상은 커버 자리에 영상 창(mediabox)을 그대로 겹쳐 놓는다 — iframe 을 옮기면 다시 불러와 끊긴다.
    .sheet-backdrop 를 쓰므로 휴대폰 뒤로가기(back.js)가 이 화면도 닫는다. */
 let np = null;          // 열린 크게 보기 화면(.np-backdrop)
 let npList = false;     // 휴대폰에서 목록 보기로 바꿨는지
-let npRO = null;
 
 const npEl = (id) => np?.querySelector(`#${id}`);
-const visualEngine = () => S.engine === 'yt' || S.engine === 'video';
 
 export function openNowPlaying() {
   if (np || !S.track) return;
@@ -512,19 +393,13 @@ export function openNowPlaying() {
   // back.js 가 뒤로가기 때 이 요소를 직접 누른다(바깥 누름 = 닫기와 같은 길)
   np.addEventListener('click', (e) => { if (e.target === np) closeNowPlaying(); });
   npRender();
-  npRO = new ResizeObserver(placeBox);
-  npRO.observe(np);
-  window.addEventListener('resize', placeBox);
 }
 
 export function closeNowPlaying() {
   if (!np) return;
-  npRO?.disconnect();
-  window.removeEventListener('resize', placeBox);
   np.remove();
   np = null;
   document.body.classList.remove('np-open');
-  placeBox();
 }
 
 function npRender() {
@@ -559,7 +434,7 @@ function npRender() {
       <section class="np-list" aria-label="재생 목록"><div class="np-list-head" id="np-list-head"></div><div class="tracks" id="np-tracks"></div></section>
     </div>`);
   npEl('np-close').onclick = closeNowPlaying;
-  npEl('np-listbtn').onclick = () => { npList = !npList; np.querySelector('.np').classList.toggle('show-list', npList); npEl('np-listbtn').classList.toggle('on', npList); placeBox(); };
+  npEl('np-listbtn').onclick = () => { npList = !npList; np.querySelector('.np').classList.toggle('show-list', npList); npEl('np-listbtn').classList.toggle('on', npList); };
   npEl('np-play').onclick = () => { unlock(); toggle(); };
   npEl('np-prev').onclick = prev;
   npEl('np-next').onclick = next;
@@ -583,14 +458,12 @@ function npPaintNow() {
   const t = S.track;
   if (!t) { closeNowPlaying(); return; }
   const art = npEl('np-art');
-  art.classList.toggle('video', visualEngine());
-  mount(art, visualEngine() ? '' : cover(t.coverUrl, null));
+  mount(art, cover(t.coverUrl, null, '', t.id, t.title));
   npEl('np-bg').style.backgroundImage = t.coverUrl ? `url("${t.coverUrl.replace(/"/g, '%22')}")` : '';
   npEl('np-title').textContent = t.title;
   mount(npEl('np-sub'), html`<a href="/@${t.owner?.handle}">${t.owner?.nickname || ''}</a>${t.originalArtist ? ` · 원곡 ${t.originalArtist}` : ''}${!isMember() ? html`<span class="preview-tag">미리듣기</span>` : ''}`);
   npPaintLike();
   npPaintList();
-  placeBox();
 }
 function npPaintLike() {
   const b = npEl('np-like');
@@ -623,24 +496,12 @@ function npPaintList() {
   npEl('np-list-head').textContent = `재생 목록 · ${rows.length}곡`;
   mount(npEl('np-tracks'), html`${rows.map(({ t, i }) => html`
     <div class="track ${i === S.pos ? 'now' : ''}" data-i="${i}">
-      <span class="no">${i + 1}</span>${cover(t.coverUrl, 44)}
+      <span class="no">${i + 1}</span>${cover(t.coverUrl, 44, '', t.id, t.title)}
       <div class="meta"><div class="t">${t.title}</div><div class="s">${t.owner?.nickname || ''}</div></div>
       <div class="right"><span class="dur">${fmtTime(t.durationSec)}</span></div>
     </div>`)}`);
   np.querySelectorAll('#np-tracks .track').forEach((row) => row.addEventListener('click', () => { S.pos = Number(row.dataset.i); go(); }));
   np.querySelector('#np-tracks .track.now')?.scrollIntoView({ block: 'nearest' });
-}
-
-/** 영상 창을 크게 보기의 커버 자리에 겹친다. 커버 자리가 안 보이면(휴대폰 목록 보기) 오른쪽 아래에 작게 띄운다. */
-function placeBox() {
-  const reset = () => { box.classList.remove('np', 'np-float'); box.style.left = box.style.top = box.style.width = box.style.right = box.style.bottom = ''; };
-  if (!np || !visualEngine()) { reset(); return; }
-  const art = npEl('np-art');
-  const r = art?.getBoundingClientRect();
-  if (!r || !r.width) { reset(); box.classList.add('np-float'); return; }
-  box.classList.remove('np-float');
-  box.classList.add('np');
-  Object.assign(box.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, right: 'auto', bottom: 'auto' });
 }
 
 // Esc = 닫기(위에 메뉴 · 알림창이 떠 있으면 그쪽 몫)

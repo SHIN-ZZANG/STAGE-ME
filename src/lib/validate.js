@@ -79,4 +79,24 @@ function genreIds(v, { min = 1, max = 5 } = {}) {
   return ids;
 }
 
-export { HANDLE_RE, normHandle, handleProblem, cleanNickname, nicknameKey, nicknameProblem, text, bool, genreIds };
+/**
+ * 곡의 저작권 정보 — 자작곡 · 커버. 저작권 단체 이용 내역 보고에 쓴다.
+ * b 는 요청 본문, cur 는 지금 값(수정할 때 — 보내지 않은 칸은 지금 값을 그대로 둔다).
+ * 커버: 원곡 제목 · 원곡 가수는 꼭, 작사 · 작곡은 선택. 자작곡: 원곡 칸을 모두 비운다.
+ * 돌려주는 것: DB 칸 이름 그대로 { work_type, original_title, original_artist, lyricist, composer }
+ */
+function workInfo(b, cur = null) {
+  const pick = (k, col) => (b[k] !== undefined ? b[k] : cur?.[col]);
+  const type = String(pick('workType', 'work_type') ?? '').toUpperCase();
+  if (!['ORIGINAL', 'COVER'].includes(type)) throw new AppError(400, '자작곡인지 커버곡인지 골라 주세요.');
+  if (type === 'ORIGINAL') return { work_type: 'ORIGINAL', original_title: null, original_artist: null, lyricist: null, composer: null };
+  return {
+    work_type: 'COVER',
+    original_title: text(pick('originalTitle', 'original_title'), { label: '원곡 제목', max: 100, required: true }),
+    original_artist: text(pick('originalArtist', 'original_artist'), { label: '원곡 가수', max: 100, required: true }),
+    lyricist: text(pick('lyricist', 'lyricist'), { label: '작사', max: 100 }),
+    composer: text(pick('composer', 'composer'), { label: '작곡', max: 100 }),
+  };
+}
+
+export { HANDLE_RE, normHandle, handleProblem, cleanNickname, nicknameKey, nicknameProblem, text, bool, genreIds, workInfo };

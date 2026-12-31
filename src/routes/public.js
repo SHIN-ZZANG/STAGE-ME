@@ -2,7 +2,10 @@
 
 import express from 'express';
 
+import config from '../lib/config.js';
 import * as db from '../lib/db.js';
+import { reportAlert } from '../lib/notify.js';
+import { strikesSql } from '../lib/strikes.js';
 import * as auth from '../lib/auth.js';
 import * as tracks from '../lib/tracks.js';
 import log from '../logger.js';
@@ -180,6 +183,18 @@ router.post('/api/reports', wrap(async (req, res) => {
     [req.account?.id ?? null, targetType, targetId, reason, detail, contact]
   );
   log.info('신고 접수', { reportId: r.insertId, targetType, targetId, reason, reqId: req.id });
+  // 운영자에게 바로 알린다(디스코드). 대상 이름 · 그 회원의 저작권 가림 곡 수를 함께.
+  if (config.notify.reportWebhook) {
+    const info = await db.one(
+      targetType === 'TRACK'
+        ? `SELECT CONCAT(t.title, ' — @', m.handle) AS label, ${strikesSql('m.id')} AS strikes FROM sm_tracks t JOIN sm_members m ON m.id = t.owner_id WHERE t.id = ?`
+        : targetType === 'PLAYLIST'
+          ? `SELECT CONCAT(p.title, ' — @', m.handle) AS label, ${strikesSql('m.id')} AS strikes FROM sm_playlists p JOIN sm_members m ON m.id = p.owner_id WHERE p.id = ?`
+          : `SELECT CONCAT(m.nickname, ' @', m.handle) AS label, ${strikesSql('m.id')} AS strikes FROM sm_members m WHERE m.id = ?`,
+      [targetId]
+    ).catch((err) => { log.warn('신고 알림 정보 조회 실패', { cause: err.message }); return null; });
+    reportAlert({ id: r.insertId, targetType, targetId, reason, label: info?.label, detail, hasContact: !!contact, strikes: Number(info?.strikes || 0) });
+  }
   sendOk(res, { id: r.insertId }, 201);
 }));
 

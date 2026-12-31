@@ -197,7 +197,7 @@ async function playlistCards(viewer, { where, params = [], order = 'p.updated_at
   const ids = rows.map((r) => r.id);
   const stats = await db.query(
     `SELECT pt.playlist_id, COUNT(*) AS n,
-            SUBSTRING_INDEX(GROUP_CONCAT(CONCAT_WS('|', COALESCE(t.cover_file, ''), t.source, COALESCE(t.youtube_id, '')) ORDER BY pt.position SEPARATOR ','), ',', 1) AS first
+            SUBSTRING_INDEX(GROUP_CONCAT(COALESCE(t.cover_file, '') ORDER BY pt.position SEPARATOR ','), ',', 1) AS first
        FROM sm_playlist_tracks pt JOIN sm_tracks t ON t.id = pt.track_id JOIN sm_members m ON m.id = t.owner_id
       WHERE pt.playlist_id IN (${ids.map(() => '?').join(',')}) AND ${trackSql('t', 'm', viewer)}
       GROUP BY pt.playlist_id`,
@@ -207,10 +207,7 @@ async function playlistCards(viewer, { where, params = [], order = 'p.updated_at
   return rows.map((r) => {
     const s = byId.get(r.id);
     let cover = img(r.cover_file);
-    if (!cover && s?.first) {
-      const [cf, src, yt] = s.first.split('|');
-      cover = firstCover(cf || null, src, yt || null);
-    }
+    if (!cover && s?.first) cover = firstCover(s.first);
     return {
       id: r.id,
       title: r.title,

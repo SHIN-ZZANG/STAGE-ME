@@ -76,19 +76,19 @@ window.addEventListener('sm:go', (e) => navigate(e.detail));
 
 // ---------- 메뉴 ----------
 const NAV = [
-  ['/', 'home', '홈'],
-  ['/search', 'search', '검색'],
-  ['/library', 'library', '보관함'],
-  ['/upload', 'upload', '곡 올리기'],
+  ['/', '홈'],
+  ['/search', '검색'],
+  ['/library', '보관함'],
+  ['/upload', '곡 올리기'],
 ];
 function isOn(href) {
   const p = location.pathname;
   return href === '/' ? p === '/' : p.startsWith(href);
 }
 function paintNav() {
-  mount(document.getElementById('side-nav'), html`${NAV.map(([href, icon, label]) => html`<a href="${href}" class="${isOn(href) ? 'on' : ''}">${ic(icon)}<span>${label}</span></a>`)}
-    ${pwa.canInstall() ? html`<a href="#install" id="side-install">${ic('download')}<span>앱 설치</span></a>` : ''}`);
-  document.getElementById('side-install')?.addEventListener('click', (e) => { e.preventDefault(); pwa.install(); });
+  mount(document.getElementById('top-nav'), html`${NAV.map(([href, label]) => html`<a href="${href}" class="${isOn(href) ? 'on' : ''}">${label}</a>`)}
+    ${pwa.canInstall() ? html`<a href="#install" id="nav-install">앱 설치</a>` : ''}`);
+  document.getElementById('nav-install')?.addEventListener('click', (e) => { e.preventDefault(); pwa.install(); });
   const meHref = state.me?.status === 'ACTIVE' ? `/@${state.me.handle}` : '/login';
   const tabs = [['/', 'home', '홈'], ['/search', 'search', '검색'], ['/library', 'library', '보관함'], [meHref, 'user', state.me ? '내 프로필' : '로그인']];
   mount(document.getElementById('tabs-m'), html`${tabs.map(([href, icon, label]) => html`<a href="${href}" class="${(href === meHref ? location.pathname === href : isOn(href)) ? 'on' : ''}">${ic(icon)}<span>${label}</span></a>`)}`);
@@ -104,7 +104,7 @@ function themeButton() {
 function paintMe() {
   const el = document.getElementById('top-me');
   if (!state.me || state.me.status !== 'ACTIVE') {
-    mount(el, html`<div style="display:flex;align-items:center;gap:6px">${themeButton()}${!state.me ? html`<a class="btn primary sm" href="/login">로그인</a>` : ''}</div>`);
+    mount(el, html`<div style="display:flex;align-items:center;gap:6px">${themeButton()}${!state.me ? html`<a class="btn kakao sm" href="/login" aria-label="카카오로 시작하기">${ic('kakao')}시작하기</a>` : ''}</div>`);
   } else {
     mount(el, html`<div style="display:flex;align-items:center;gap:6px">
       ${state.me.role === 'ADMIN' ? html`<a class="btn ghost sm" href="/admin/">관리자</a>` : ''}
@@ -119,20 +119,8 @@ function paintMe() {
 // 테마가 바뀌면(버튼 · 설정 · 기기 설정) 버튼 모양을 다시 그린다.
 window.addEventListener('sm:theme', paintMe);
 
-async function paintSidePlaylists() {
-  const el = document.getElementById('side-playlists');
-  if (state.me?.status !== 'ACTIVE') {
-    mount(el, html`<div class="side-title">내 플레이리스트</div><div class="muted small" style="padding:0 8px">로그인하면 나만의 플레이리스트를 만들 수 있어요.</div>`);
-    return;
-  }
-  try {
-    if (!state.myPlaylists) state.myPlaylists = await get('/api/me/playlists');
-  } catch { return; }
-  mount(el, html`<div class="side-title"><span>내 플레이리스트</span><a class="icon-btn" style="width:28px;height:28px" href="/library" aria-label="보관함">${ic('plus')}</a></div>
-    <div class="side-pl">${state.myPlaylists.map((p) => html`<a href="/playlist/${p.id}">${cover(p.coverUrl, 36)}<span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${p.title}</span></a>`)}</div>`);
-}
-window.addEventListener('sm:playlists', () => { state.myPlaylists = null; paintSidePlaylists(); });
-window.addEventListener('sm:me', async () => { await loadMe(); paintNav(); paintSidePlaylists(); });
+window.addEventListener('sm:playlists', () => { state.myPlaylists = null; });
+window.addEventListener('sm:me', async () => { await loadMe(); paintNav(); });
 
 // 위쪽 검색 칸
 document.getElementById('top-search').addEventListener('submit', (e) => {
@@ -167,7 +155,7 @@ async function boot() {
   }
   // 화면을 그리다 실패해도 로딩 화면이 걷혀야 오류가 보인다.
   await route().finally(() => window.smSplashDone?.());
-  paintSidePlaylists();
+ 
   if (state.me?.status === 'ACTIVE' && new URLSearchParams(location.search).has('welcome')) toast('환영합니다!');
 }
 

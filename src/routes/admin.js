@@ -1,5 +1,5 @@
 /* 관리자 API(/admin/api/*) — 서비스관리자(role = 'ADMIN', SQL 로만 정한다)만.
-   회원 이용 정지 · 곡 가리기/삭제 · 신고 처리 · 장르 관리 · 현황. */
+   회원 이용 정지 · 곡 가리기/삭제 · 신고 처리 · 장르 관리 · 현황 · 월별 재생 보고(저작권 단체 이용 내역). */
 
 import express from 'express';
 
@@ -10,7 +10,8 @@ import log from '../logger.js';
 import { AppError, sendOk, wrap, idParam, paging } from '../lib/http.js';
 import * as v from '../lib/validate.js';
 import { img } from '../lib/views.js';
-import { thumbUrl } from '../lib/youtube.js';
+import { monthStart, parseMonth } from '../lib/month.js';
+import { STRIKE_LIMIT, strikesSql } from '../lib/strikes.js';
 
 const router = express.Router();
 router.use('/api', auth.requireAdmin);
@@ -47,13 +48,14 @@ router.get('/api/members', wrap(async (req, res) => {
   const rows = await db.query(
     `SELECT m.id, m.handle, m.nickname, m.avatar_file, m.is_private, m.role, m.status, m.suspend_reason, m.created_at, m.activated_at, m.last_login_at,
             (SELECT COUNT(*) FROM sm_tracks t WHERE t.owner_id = m.id) AS tracks,
-            (SELECT COALESCE(SUM(file_size), 0) FROM sm_tracks t WHERE t.owner_id = m.id) AS bytes
+            (SELECT COALESCE(SUM(file_size), 0) FROM sm_tracks t WHERE t.owner_id = m.id) AS bytes,
+            ${strikesSql('m.id')} AS strikes
        FROM sm_members m ${w} ORDER BY m.id DESC LIMIT ? OFFSET ?`,
     [...params, size, offset]
   );
   sendOk(res, {
-    total: Number(total), page, size,
-    items: rows.map((r) => ({ ...r, avatarUrl: img(r.avatar_file), avatar_file: undefined, tracks: Number(r.tracks), bytes: Number(r.bytes) })),
+    total: Number(total), page, size, strikeLimit: STRIKE_LIMIT,
+    items: rows.map((r) => ({ ...r, avatarUrl: img(r.avatar_file), avatar_file: undefined, tracks: Number(r.tracks), bytes: Number(r.bytes), strikes: Number(r.strikes) })),
   });
 }));
 
@@ -90,14 +92,14 @@ router.get('/api/tracks', wrap(async (req, res) => {
   const w = where.length ? `WHERE ${where.join(' AND ')}` : '';
   const total = (await db.one(`SELECT COUNT(*) AS n FROM sm_tracks t JOIN sm_members m ON m.id = t.owner_id ${w}`, params)).n;
   const rows = await db.query(
-    `SELECT t.id, t.title, t.original_artist, t.source, t.youtube_id, t.cover_file, t.file_size, t.duration_sec, t.is_public, t.is_hidden,
+    `SELECT t.id, t.title, t.work_type, t.original_title, t.original_artist, t.source, t.cover_file, t.file_size, t.duration_sec, t.is_public, t.is_hidden,
             t.hidden_reason, t.like_count, t.play_count, t.created_at, m.id AS owner_id, m.handle, m.nickname
        FROM sm_tracks t JOIN sm_members m ON m.id = t.owner_id ${w} ORDER BY t.id DESC LIMIT ? OFFSET ?`,
     [...params, size, offset]
   );
   sendOk(res, {
     total: Number(total), page, size,
-    items: rows.map((r) => ({ ...r, coverUrl: img(r.cover_file) || (r.youtube_id ? thumbUrl(r.youtube_id) : null), cover_file: undefined })),
+    items: rows.map((r) => ({ ...r, coverUrl: img(r.cover_file), cover_file: undefined })),
   });
 }));
 
@@ -146,12 +148,17 @@ router.get('/api/reports', wrap(async (req, res) => {
               WHEN 'MEMBER' THEN (SELECT m.handle FROM sm_members m WHERE m.id = r.target_id)
               WHEN 'TRACK' THEN (SELECT m.handle FROM sm_tracks t JOIN sm_members m ON m.id = t.owner_id WHERE t.id = r.target_id)
               WHEN 'PLAYLIST' THEN (SELECT m.handle FROM sm_playlists p JOIN sm_members m ON m.id = p.owner_id WHERE p.id = r.target_id)
-            END AS target_handle
+            END AS target_handle,
+            CASE r.target_type
+              WHEN 'MEMBER' THEN ${strikesSql('r.target_id')}
+              WHEN 'TRACK' THEN (SELECT ${strikesSql('t.owner_id')} FROM sm_tracks t WHERE t.id = r.target_id)
+              WHEN 'PLAYLIST' THEN (SELECT ${strikesSql('p.owner_id')} FROM sm_playlists p WHERE p.id = r.target_id)
+            END AS owner_strikes
        FROM sm_reports r LEFT JOIN sm_members rm ON rm.id = r.reporter_id
       WHERE r.status = ? ORDER BY r.id DESC LIMIT ? OFFSET ?`,
     [status, size, offset]
   );
-  sendOk(res, { total: Number(total), page, size, items: rows });
+  sendOk(res, { total: Number(total), page, size, strikeLimit: STRIKE_LIMIT, items: rows.map((r) => ({ ...r, owner_strikes: Number(r.owner_strikes || 0) })) });
 }));
 
 router.post('/api/reports/:id', wrap(async (req, res) => {
@@ -204,6 +211,66 @@ router.patch('/api/genres/:id', wrap(async (req, res) => {
     throw err;
   }
   sendOk(res, { ok: true });
+}));
+
+
+// ---- 월별 재생 보고(저작권) ----
+/* sm_play_stats 를 달별로 — 화면 요약과 CSV. 곡이 지워졌어도 그 달 기록(재생할 때 적어 둔 곡 정보)은 남는다.
+   재생 1회 = 화면이 일정 시간 들은 뒤 센 것(같은 사람 30분 안 다시 듣기 제외). 미리듣기(비로그인)는 따로 센다. */
+function monthArg(q) {
+  if (q === undefined || q === '') return monthStart();
+  const m = parseMonth(q);
+  if (!m) throw new AppError(400, '달은 YYYY-MM 모양으로 주세요.');
+  return m;
+}
+
+router.get('/api/plays', wrap(async (req, res) => {
+  const ym = monthArg(req.query.month);
+  const sum = await db.one(
+    `SELECT COUNT(*) AS tracks, COALESCE(SUM(plays), 0) AS plays, COALESCE(SUM(preview_plays), 0) AS previewPlays,
+            COALESCE(SUM(CASE WHEN work_type = 'COVER' THEN 1 ELSE 0 END), 0) AS coverTracks,
+            COALESCE(SUM(CASE WHEN work_type = 'COVER' THEN plays + preview_plays ELSE 0 END), 0) AS coverPlays,
+            COALESCE(SUM(CASE WHEN work_type = 'COVER' AND (original_title IS NULL OR original_artist IS NULL) THEN 1 ELSE 0 END), 0) AS coverMissing
+       FROM sm_play_stats WHERE ym = ?`, [ym]
+  );
+  const items = await db.query(
+    `SELECT track_id, title, work_type, original_title, original_artist, lyricist, composer, owner_handle, plays, preview_plays
+       FROM sm_play_stats WHERE ym = ? ORDER BY plays + preview_plays DESC, track_id LIMIT 100`, [ym]
+  );
+  const months = (await db.query('SELECT DISTINCT DATE_FORMAT(ym, "%Y-%m") AS m FROM sm_play_stats ORDER BY m DESC LIMIT 36')).map((r) => r.m);
+  sendOk(res, {
+    month: ym.slice(0, 7),
+    months,
+    summary: Object.fromEntries(Object.entries(sum).map(([k, x]) => [k, Number(x)])),
+    items,
+  });
+}));
+
+// CSV 한 칸 — 쉼표 · 따옴표 · 줄바꿈을 감싸고, = + - @ 로 시작하면 엑셀이 수식으로 읽지 않게 ' 를 붙인다.
+const csvCell = (x) => {
+  let s = x === null || x === undefined ? '' : String(x);
+  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
+
+// GET /admin/api/plays.csv?month=YYYY-MM — 엑셀에서 바로 열리게 UTF-8 BOM
+router.get('/api/plays.csv', wrap(async (req, res) => {
+  const ym = monthArg(req.query.month);
+  const rows = await db.query(
+    `SELECT track_id, title, work_type, original_title, original_artist, lyricist, composer, owner_handle, plays, preview_plays
+       FROM sm_play_stats WHERE ym = ? ORDER BY work_type DESC, plays + preview_plays DESC, track_id`, [ym]
+  );
+  const head = ['월', '곡 번호', '곡 제목', '구분', '원곡 제목', '원곡 가수', '작사', '작곡', '올린 사람(계정명)', '회원 재생', '미리듣기 재생', '합계'];
+  const lines = [head.map(csvCell).join(',')];
+  for (const r of rows) {
+    lines.push([ym.slice(0, 7), r.track_id, r.title, r.work_type === 'COVER' ? '커버' : '자작곡', r.original_title, r.original_artist,
+      r.lyricist, r.composer, r.owner_handle, r.plays, r.preview_plays, r.plays + r.preview_plays].map(csvCell).join(','));
+  }
+  log.info('재생 보고 내려받기', { month: ym.slice(0, 7), rows: rows.length, by: req.account.id, reqId: req.id });
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="stage-me-plays-${ym.slice(0, 7)}.csv"`);
+  res.setHeader('Cache-Control', 'no-store');
+  res.send(`\uFEFF${lines.join('\r\n')}\r\n`);
 }));
 
 export default router;

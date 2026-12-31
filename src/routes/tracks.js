@@ -1,4 +1,5 @@
-/* 곡 — 업로드 · 등록 · 수정 · 삭제 · 재생 주소 · 좋아요 · 재생 수. 재생 파일 서빙(/media/<토큰>)도 여기다. */
+/* 곡 — 업로드(변환) · 등록 · 수정 · 삭제 · 재생 주소 · 좋아요 · 재생 수. 재생 파일 서빙(/media/<토큰>)도 여기다.
+   음원만 받는다 — 영상 · wav · flac 은 올리면 서버가 mp3 로 바꾼다(convert.js). 유튜브 링크는 받지 않는다. */
 
 import path from 'path';
 import express from 'express';
@@ -8,11 +9,13 @@ import * as db from '../lib/db.js';
 import * as auth from '../lib/auth.js';
 import * as files from '../lib/files.js';
 import * as tracks from '../lib/tracks.js';
+import * as convert from '../lib/convert.js';
 import log from '../logger.js';
 import { AppError, sendOk, wrap, idParam } from '../lib/http.js';
 import * as v from '../lib/validate.js';
-import { parseYoutubeId, checkEmbeddable, thumbUrl } from '../lib/youtube.js';
 import { trackSql } from '../lib/visibility.js';
+import { img } from '../lib/views.js';
+import { monthStart } from '../lib/month.js';
 
 const router = express.Router();
 
@@ -47,52 +50,67 @@ async function genreOrNull(g) {
   return id;
 }
 
-function durationOrNull(d) {
-  if (d === undefined || d === null || d === '') return null;
-  const n = Math.round(Number(d));
-  return Number.isFinite(n) && n >= 1 && n <= 36000 ? n : null;
-}
-
 // ---- 파일 먼저 올리기 ----
-// POST /api/uploads?kind=AUDIO|VIDEO — 본문은 파일 바이트 그대로. 곡 정보는 POST /api/tracks 에서 함께 확정한다.
+// POST /api/uploads — 본문은 파일 바이트 그대로(음원 · 영상). 받자마자 변환 차례에 올리고 id 를 돌려준다.
+// 화면은 곡 정보를 쓰는 동안 GET /api/uploads/:id 로 변환이 끝났는지 본다. 곡 정보는 POST /api/tracks 에서 확정한다.
 router.post('/api/uploads', auth.requireMember, wrap(async (req, res) => {
-  const kind = String(req.query.kind ?? '').toUpperCase();
-  if (!['AUDIO', 'VIDEO'].includes(kind)) throw new AppError(400, '올릴 종류(음원 · 영상)를 골라 주세요.');
   const me = req.account.id;
-
   const declared = Number(req.headers['content-length']) || 0;
   const used = await storageUsed(me);
   if (used + declared > config.upload.quota) {
     throw new AppError(413, `저장 공간이 부족합니다. (사용 ${(used / 1048576).toFixed(0)}MB / ${(config.upload.quota / 1048576).toFixed(0)}MB) 안 쓰는 곡을 지운 뒤 다시 올려 주세요.`);
   }
-  const saved = await files.saveMedia(req, kind);
-  const id = saved.name.slice(0, 32);
+  const saved = await files.saveRaw(req);
   await db.query(
-    'INSERT INTO sm_uploads (id, member_id, kind, file_name, file_mime, file_size) VALUES (?, ?, ?, ?, ?, ?)',
-    [id, me, kind, saved.name, saved.mime, saved.size]
+    "INSERT INTO sm_uploads (id, member_id, kind, status, file_size) VALUES (?, ?, ?, 'CONVERTING', ?)",
+    [saved.id, me, saved.kind, saved.size]
   );
-  log.info('파일 업로드', { uid: me, kind, size: saved.size, mime: saved.mime, reqId: req.id });
-  sendOk(res, { uploadId: id, size: saved.size, mime: saved.mime });
+  convert.queueUpload(saved.id);
+  log.info('파일 업로드', { uid: me, kind: saved.kind, size: saved.size, uploadId: saved.id, reqId: req.id });
+  sendOk(res, { uploadId: saved.id, size: saved.size, kind: saved.kind, status: 'CONVERTING' });
 }));
 
-// POST /api/youtube/check { url } — 등록 전에 영상 ID · 퍼가기 허용 · 제목을 확인한다.
-router.post('/api/youtube/check', auth.requireMember, wrap(async (req, res) => {
-  const id = parseYoutubeId(req.body?.url);
-  if (!id) throw new AppError(400, '유튜브 영상 주소를 확인해 주세요. 예: https://youtu.be/xxxxxxxxxxx');
-  const info = await checkEmbeddable(id);
-  sendOk(res, { youtubeId: id, title: info.title, author: info.author, thumbUrl: thumbUrl(id), unchecked: info.unchecked });
+const uploadView = (u) => ({
+  uploadId: u.id,
+  status: u.status,
+  progress: u.progress,
+  error: u.error,
+  kind: u.kind,
+  size: u.file_size,
+  durationSec: u.duration_sec,
+  coverUrl: img(u.cover_file),
+});
+
+// GET /api/uploads/:id — 변환 상태(CONVERTING · READY · FAILED) · 진행률 · 길이 · 표지 후보
+router.get('/api/uploads/:id', auth.requireMember, wrap(async (req, res) => {
+  const u = await db.one('SELECT * FROM sm_uploads WHERE id = ? AND member_id = ?', [String(req.params.id), req.account.id]);
+  if (!u) throw new AppError(404, '올린 파일을 찾을 수 없습니다. 파일을 다시 올려 주세요.');
+  sendOk(res, uploadView(u));
+}));
+
+// DELETE /api/uploads/:id — 다른 파일로 바꿀 때. 하던 변환은 멈춘다.
+router.delete('/api/uploads/:id', auth.requireMember, wrap(async (req, res) => {
+  const u = await db.one('SELECT * FROM sm_uploads WHERE id = ? AND member_id = ?', [String(req.params.id), req.account.id]);
+  if (!u) return sendOk(res, { ok: true });
+  await db.query('DELETE FROM sm_uploads WHERE id = ?', [u.id]);
+  convert.cancel(u.id);
+  await files.removeFiles([{ dir: 'media', name: u.file_name }, { dir: 'images', name: u.cover_file }]);
+  sendOk(res, { ok: true });
 }));
 
 // ---- 곡 등록 ----
-// POST /api/tracks { source, youtube | uploadId, title, originalArtist, description, genreId, isPublic, durationSec, playlistId }
+/* POST /api/tracks { uploadId, title, workType, originalTitle, originalArtist, lyricist, composer,
+                      description, genreId, isPublic, playlistId, useFileCover }
+   uploadId 의 변환이 끝나 있어야 한다(READY). useFileCover(기본 true)면 영상 장면 · 앨범 그림을 표지로 쓴다. */
 router.post('/api/tracks', auth.requireMember, wrap(async (req, res) => {
   const b = req.body ?? {};
   const me = req.account.id;
-  const source = String(b.source ?? '').toUpperCase();
-  if (!['YOUTUBE', 'AUDIO', 'VIDEO'].includes(source)) throw new AppError(400, '올리는 방식을 골라 주세요.');
+  if (b.youtube || String(b.source ?? '').toUpperCase() === 'YOUTUBE') {
+    throw new AppError(400, '유튜브 링크는 더 이상 받지 않습니다. 영상 파일을 올리면 음원으로 바꿔 드려요.');
+  }
 
   const title = v.text(b.title, { label: '곡 제목', max: 100, required: true });
-  const originalArtist = v.text(b.originalArtist, { label: '원곡 가수', max: 100 });
+  const work = v.workInfo(b);
   const description = v.text(b.description, { label: '설명', max: 1000 });
   const genreId = await genreOrNull(b.genreId);
   const isPublic = b.isPublic === undefined ? 1 : (v.bool(b.isPublic) ? 1 : 0);
@@ -101,28 +119,22 @@ router.post('/api/tracks', auth.requireMember, wrap(async (req, res) => {
   const count = await db.one('SELECT COUNT(*) AS n FROM sm_tracks WHERE owner_id = ?', [me]);
   if (count.n >= MAX_TRACKS_PER_MEMBER) throw new AppError(409, `곡은 ${MAX_TRACKS_PER_MEMBER}개까지 올릴 수 있습니다.`);
 
-  let youtubeId = null;
-  if (source === 'YOUTUBE') {
-    youtubeId = parseYoutubeId(b.youtube);
-    if (!youtubeId) throw new AppError(400, '유튜브 영상 주소를 확인해 주세요.');
-    await checkEmbeddable(youtubeId);
-  }
-
+  const useFileCover = b.useFileCover === undefined ? true : v.bool(b.useFileCover);
+  let dropCover = null;
   const id = await db.transaction(async (tx) => {
-    let file = { name: null, mime: null, size: 0 };
-    if (source !== 'YOUTUBE') {
-      const up = await tx.one('SELECT * FROM sm_uploads WHERE id = ? AND member_id = ? FOR UPDATE', [String(b.uploadId ?? ''), me]);
-      if (!up) throw new AppError(400, '올린 파일을 찾을 수 없습니다. 파일을 다시 올려 주세요.');
-      if (up.kind !== source) throw new AppError(400, '올린 파일의 종류가 맞지 않습니다.');
-      file = { name: up.file_name, mime: up.file_mime, size: up.file_size };
-      await tx.query('DELETE FROM sm_uploads WHERE id = ?', [up.id]);
-    }
+    const up = await tx.one('SELECT * FROM sm_uploads WHERE id = ? AND member_id = ? FOR UPDATE', [String(b.uploadId ?? ''), me]);
+    if (!up) throw new AppError(400, '올린 파일을 찾을 수 없습니다. 파일을 다시 올려 주세요.');
+    if (up.status === 'CONVERTING') throw new AppError(409, '아직 음원으로 바꾸는 중입니다. 잠시만 기다려 주세요.');
+    if (up.status === 'FAILED') throw new AppError(400, up.error || '음원으로 바꾸지 못한 파일입니다. 다른 파일을 올려 주세요.');
+    await tx.query('DELETE FROM sm_uploads WHERE id = ?', [up.id]);
+    const coverFile = useFileCover ? up.cover_file : null;
+    if (!useFileCover) dropCover = up.cover_file;
     const r = await tx.query(
-      `INSERT INTO sm_tracks (owner_id, title, original_artist, description, source, youtube_id, file_name, file_mime, file_size,
-                              duration_sec, genre_id, is_public)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [me, title, originalArtist, description, source, youtubeId, file.name, file.mime, file.size,
-        durationOrNull(b.durationSec), genreId, isPublic]
+      `INSERT INTO sm_tracks (owner_id, title, work_type, original_title, original_artist, lyricist, composer,
+                              description, source, file_name, file_mime, file_size, duration_sec, cover_file, genre_id, is_public)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'AUDIO', ?, ?, ?, ?, ?, ?, ?)`,
+      [me, title, work.work_type, work.original_title, work.original_artist, work.lyricist, work.composer,
+        description, up.file_name, up.file_mime, up.file_size, up.duration_sec, coverFile, genreId, isPublic]
     );
     if (playlistId) {
       const pl = await tx.one('SELECT id FROM sm_playlists WHERE id = ? AND owner_id = ? FOR UPDATE', [playlistId, me]);
@@ -137,7 +149,8 @@ router.post('/api/tracks', auth.requireMember, wrap(async (req, res) => {
     }
     return r.insertId;
   });
-  log.info('곡 등록', { uid: me, trackId: id, source, reqId: req.id });
+  if (dropCover) await files.removeFiles([{ dir: 'images', name: dropCover }]);
+  log.info('곡 등록', { uid: me, trackId: id, work: work.work_type, reqId: req.id });
   sendOk(res, { id }, 201);
 }));
 
@@ -149,14 +162,18 @@ router.get('/api/tracks/:id', wrap(async (req, res) => {
   sendOk(res, view);
 }));
 
-// PATCH /api/tracks/:id { title, originalArtist, description, genreId, isPublic }
+// PATCH /api/tracks/:id { title, workType, originalTitle, originalArtist, lyricist, composer, description, genreId, isPublic }
 router.patch('/api/tracks/:id', auth.requireMember, wrap(async (req, res) => {
   const t = await ownTrack(req, idParam(req.params.id));
   const b = req.body ?? {};
   const sets = [];
   const params = [];
   if (b.title !== undefined) { sets.push('title = ?'); params.push(v.text(b.title, { label: '곡 제목', max: 100, required: true })); }
-  if (b.originalArtist !== undefined) { sets.push('original_artist = ?'); params.push(v.text(b.originalArtist, { label: '원곡 가수', max: 100 })); }
+  if (['workType', 'originalTitle', 'originalArtist', 'lyricist', 'composer'].some((k) => b[k] !== undefined)) {
+    // 보내지 않은 칸은 지금 값으로 채워 함께 검사한다(커버로 바꾸면서 원곡을 빠뜨리지 않게)
+    const w = v.workInfo(b, t);
+    for (const [col, val] of Object.entries(w)) { sets.push(`${col} = ?`); params.push(val); }
+  }
   if (b.description !== undefined) { sets.push('description = ?'); params.push(v.text(b.description, { label: '설명', max: 1000 })); }
   if (b.genreId !== undefined) { sets.push('genre_id = ?'); params.push(await genreOrNull(b.genreId)); }
   if (b.isPublic !== undefined) { sets.push('is_public = ?'); params.push(v.bool(b.isPublic) ? 1 : 0); }
@@ -187,7 +204,7 @@ router.delete('/api/tracks/:id/cover', auth.requireMember, wrap(async (req, res)
   const t = await ownTrack(req, idParam(req.params.id));
   await db.query('UPDATE sm_tracks SET cover_file = NULL WHERE id = ?', [t.id]);
   await files.removeFiles([{ dir: 'images', name: t.cover_file }]);
-  sendOk(res, { coverUrl: t.source === 'YOUTUBE' ? thumbUrl(t.youtube_id) : null });
+  sendOk(res, { coverUrl: null });
 }));
 
 // ---- 재생 ----
@@ -197,18 +214,23 @@ router.post('/api/tracks/:id/play', wrap(async (req, res) => {
   if (!row) throw new AppError(404, '재생할 수 없는 곡입니다. 비공개로 바뀌었거나 삭제된 곡입니다.');
   const member = req.account?.status === 'ACTIVE';
   const preview = member ? null : config.previewSeconds;
-  if (row.source === 'YOUTUBE') return sendOk(res, { source: 'YOUTUBE', youtubeId: row.youtube_id, previewSeconds: preview });
+  if (row.source === 'YOUTUBE' || !row.file_name) {
+    throw new AppError(410, '유튜브 링크 곡은 더 이상 재생하지 않습니다. 영상 파일을 올리면 음원으로 바꿔 드려요.');
+  }
 
   const exp = Date.now() + (member ? MEDIA_TTL_MEMBER : MEDIA_TTL_GUEST);
   const token = auth.signer.sign({ t: KIND_MEDIA, f: row.file_name, exp });
-  sendOk(res, { source: row.source, url: `/media/${token}`, mime: row.file_mime, previewSeconds: preview });
+  // 예전 영상 곡(변환 전)도 <audio> 가 소리만 재생한다
+  sendOk(res, { url: `/media/${token}`, mime: row.file_mime, previewSeconds: preview });
 }));
 
 // 같은 사람(비로그인은 IP)이 같은 곡을 30분 안에 다시 들으면 세지 않는다. 메모리라 재기동하면 풀린다.
 const playSeen = new Map();
 const PLAY_WINDOW = 30 * 60 * 1000;
 
-// POST /api/tracks/:id/played — 화면이 일정 시간(미리듣기 길이 또는 끝까지) 들은 뒤 부른다.
+/* POST /api/tracks/:id/played — 화면이 일정 시간(미리듣기 길이 또는 끝까지) 들은 뒤 부른다.
+   누적 재생 수(play_count)와 함께 월별 재생 수(sm_play_stats — 저작권 이용 내역 보고)를 올린다.
+   보고에는 곡 정보도 그때 값으로 적어 둔다(곡이 지워지거나 고쳐져도 그 달 보고는 남는다). */
 router.post('/api/tracks/:id/played', wrap(async (req, res) => {
   const id = idParam(req.params.id);
   const key = `${req.account?.id ?? req.ip}:${id}`;
@@ -223,16 +245,21 @@ router.post('/api/tracks/:id/played', wrap(async (req, res) => {
       WHERE t.id = ? AND ${trackSql('t', 'm', req.account)}`,
     [id]
   );
+  if (r.affectedRows > 0) {
+    const preview = req.account?.status === 'ACTIVE' ? 0 : 1;
+    await db.query(
+      `INSERT INTO sm_play_stats (ym, track_id, plays, preview_plays, owner_id, owner_handle, title, work_type,
+                                  original_title, original_artist, lyricist, composer)
+       SELECT ?, t.id, ?, ?, t.owner_id, m.handle, t.title, t.work_type, t.original_title, t.original_artist, t.lyricist, t.composer
+         FROM sm_tracks t JOIN sm_members m ON m.id = t.owner_id WHERE t.id = ?
+       ON DUPLICATE KEY UPDATE plays = plays + VALUES(plays), preview_plays = preview_plays + VALUES(preview_plays),
+         owner_handle = VALUES(owner_handle), title = VALUES(title), work_type = VALUES(work_type),
+         original_title = VALUES(original_title), original_artist = VALUES(original_artist),
+         lyricist = VALUES(lyricist), composer = VALUES(composer)`,
+      [monthStart(), 1 - preview, preview, id]
+    ).catch((err) => log.error('월별 재생 수 기록 실패', { trackId: id, cause: err.message, reqId: req.id }));
+  }
   sendOk(res, { counted: r.affectedRows > 0 });
-}));
-
-// POST /api/tracks/:id/duration { sec } — 유튜브 곡은 등록 때 길이를 모른다. 주인이 처음 재생할 때 화면이 알려 준다.
-router.post('/api/tracks/:id/duration', auth.requireMember, wrap(async (req, res) => {
-  const sec = durationOrNull(req.body?.sec);
-  if (!sec) throw new AppError(400, '길이가 올바르지 않습니다.');
-  await db.query('UPDATE sm_tracks SET duration_sec = ? WHERE id = ? AND owner_id = ? AND duration_sec IS NULL',
-    [sec, idParam(req.params.id), req.account.id]);
-  sendOk(res, { ok: true });
 }));
 
 // ---- 좋아요 ----

@@ -25,19 +25,10 @@
 <script src="/js/splash.js"></script>
 <a class="sr-only" href="#view">본문으로 건너뛰기</a>
 <div class="app">
-  <aside class="side" aria-label="메뉴">
-    <a class="brand" href="/" aria-label="STAGE-ME 홈"><img class="only-light" src="/icons/logo.png" alt="STAGE-ME"><img class="only-dark" src="/icons/logo-dark.png" alt="STAGE-ME"></a>
-    <nav class="nav" id="side-nav"></nav>
-    <div class="side-section" id="side-playlists"></div>
-    <div class="side-foot">
-      <a href="/terms/">이용약관</a><a href="/privacy/">개인정보처리방침</a><a href="/copyright/">저작권 신고</a>
-      <span>© STAGE-ME</span>
-    </div>
-  </aside>
-
   <div class="main">
     <header class="topbar">
-      <a class="m-brand" href="/" aria-label="STAGE-ME 홈"><img class="only-light" src="/icons/logo.png" alt="STAGE-ME"><img class="only-dark" src="/icons/logo-dark.png" alt="STAGE-ME"></a>
+      <div class="bar">
+      <a class="brand" href="/" aria-label="STAGE-ME 홈"><img class="only-light" src="/icons/logo.png" alt="STAGE-ME"><img class="only-dark" src="/icons/logo-dark.png" alt="STAGE-ME"></a>
       <form class="searchbox" id="top-search" role="search">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
         <input type="search" name="q" placeholder="닉네임 · 계정명 · 플레이리스트 · 곡 검색" aria-label="검색" autocomplete="off">
@@ -47,22 +38,19 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
       </a>
       <div id="top-me"></div>
+      </div>
+      <nav class="nav" id="top-nav" aria-label="메뉴"></nav>
     </header>
     <main class="view" id="view" tabindex="-1"><div class="loading"><div class="spinner"></div></div></main>
+    <footer class="site-foot">
+      <a href="/terms/">이용약관</a><a href="/privacy/">개인정보처리방침</a><a href="/copyright/">저작권 신고</a>
+      <span>© STAGE-ME</span>
+    </footer>
   </div>
 </div>
 
 <nav class="tabs-m" id="tabs-m" aria-label="아래 메뉴"></nav>
 
-<!-- 유튜브 · 영상 창. 유튜브는 약관상 보이는 플레이어여야 한다. -->
-<div class="mediabox hidden" id="mediabox">
-  <div class="mb-tools">
-    <button type="button" id="mb-size" aria-label="크기 바꾸기"></button>
-    <button type="button" id="mb-hide" aria-label="영상 닫기"></button>
-  </div>
-  <div id="yt-holder"><div id="yt-player"></div></div>
-  <video id="video-el" playsinline preload="none" class="hidden"></video>
-</div>
 <audio id="audio-el" preload="none"></audio>
 
 <div class="queue hidden" id="queue" aria-label="재생 목록"></div>

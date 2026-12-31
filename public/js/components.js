@@ -41,10 +41,10 @@ function trackRow(t, i, opts, now) {
       <div class="right"><button class="icon-btn" data-act="more" aria-label="메뉴">${ic('more')}</button></div></div>`;
   }
   return html`<div class="track ${now?.id === t.id ? 'now' : ''}" data-i="${i}">
-    <span class="no">${opts.numbered ? i + 1 : ''}</span>${cover(t.coverUrl, 48)}
+    <span class="no">${opts.numbered ? i + 1 : ''}</span>${cover(t.coverUrl, 48, '', t.id, t.title)}
     <div class="meta">
       <div class="t">${t.title} ${!t.isPublic ? html`<span class="badge lock">${ic('lock')}비공개</span>` : ''} ${t.isHidden ? html`<span class="badge warn">가려짐</span>` : ''}</div>
-      <div class="s"><a href="/@${t.owner.handle}">${t.owner.nickname}</a>${t.originalArtist ? ` · 원곡 ${t.originalArtist}` : ''}${t.source === 'YOUTUBE' ? ' · YouTube' : t.source === 'VIDEO' ? ' · 영상' : ''}</div>
+      <div class="s"><a href="/@${t.owner.handle}">${t.owner.nickname}</a>${t.workType === 'ORIGINAL' ? ' · 자작곡' : t.originalArtist ? ` · 원곡 ${t.originalArtist}` : ''}</div>
     </div>
     <div class="right">
       ${opts.showPlays ? html`<span class="num" title="재생 수">${fmtNum(t.playCount)}회</span>` : ''}
@@ -76,7 +76,7 @@ window.addEventListener('sm:addpl', (e) => { if (e.detail) addToPlaylist(e.detai
 // ---------- 카드 ----------
 export function playlistCard(p) {
   return html`<a class="card" href="/playlist/${p.id}">
-    <div class="cover-wrap">${cover(p.coverUrl, null, 'cover')}</div>
+    <div class="cover-wrap">${cover(p.coverUrl, null, 'cover', p.id, p.title)}</div>
     <div class="t">${p.title} ${!p.isPublic ? html`<span class="badge lock">${ic('lock')}</span>` : ''}</div>
     <div class="s">${p.owner ? `${p.owner.nickname} · ` : ''}${p.trackCount}곡</div></a>`;
 }
@@ -87,7 +87,7 @@ export function personCard(m) {
 }
 export function trackCard(t, i) {
   return html`<div class="card" data-i="${i}" role="button" tabindex="0">
-    <div class="cover-wrap">${cover(t.coverUrl, null, 'cover')}<button class="play-fab hover-play" aria-label="재생">${ic('play')}</button></div>
+    <div class="cover-wrap">${cover(t.coverUrl, null, 'cover', t.id, t.title)}<button class="card-play" aria-label="재생">${ic('play')}</button></div>
     <div class="t">${t.title}</div><div class="s">${t.owner.nickname}${t.originalArtist ? ` · ${t.originalArtist}` : ''}</div></div>`;
 }
 /** 곡 카드 줄 — 누르면 그 곡부터 이어 재생. */
@@ -131,7 +131,7 @@ export async function trackMenu(t, opts = {}) {
   const mine = t.isMine;
   const inPl = opts.playlist;
   await sheet(html`
-    <div class="head">${cover(t.coverUrl, 48)}<div><div class="t">${t.title}</div><div class="s">${t.owner.nickname}${t.originalArtist ? ` · 원곡 ${t.originalArtist}` : ''}</div></div></div>
+    <div class="head">${cover(t.coverUrl, 48, '', t.id, t.title)}<div><div class="t">${t.title}</div><div class="s">${t.owner.nickname}${t.originalArtist ? ` · 원곡 ${t.originalArtist}` : ''}</div></div></div>
     ${item('queue', 'queue', '재생 목록에 추가')}
     ${item('add', 'plus', '플레이리스트에 담기')}
     ${item('open', 'music', '곡 정보')}
@@ -174,9 +174,9 @@ export async function addToPlaylist(t) {
   let lists;
   try { lists = await get(`/api/me/playlists?trackId=${t.id}`); } catch (err) { return showError(err); }
   await sheet(html`
-    <div class="head">${cover(t.coverUrl, 48)}<div><div class="t">플레이리스트에 담기</div><div class="s">${t.title}</div></div></div>
+    <div class="head">${cover(t.coverUrl, 48, '', t.id, t.title)}<div><div class="t">플레이리스트에 담기</div><div class="s">${t.title}</div></div></div>
     <button class="item" data-act="new">${ic('plus')}<span class="grow">새 플레이리스트 만들고 담기</span></button>
-    ${lists.map((p) => html`<button class="item" data-id="${p.id}">${cover(p.coverUrl, 40)}<span class="grow"><div>${p.title}</div><div class="s">${p.trackCount}곡${!p.isPublic ? ' · 비공개' : ''}</div></span>${p.containsTrack ? html`<span class="check-mark">${ic('check')}</span>` : ''}</button>`)}
+    ${lists.map((p) => html`<button class="item" data-id="${p.id}">${cover(p.coverUrl, 40, '', p.id, p.title)}<span class="grow"><div>${p.title}</div><div class="s">${p.trackCount}곡${!p.isPublic ? ' · 비공개' : ''}</div></span>${p.containsTrack ? html`<span class="check-mark">${ic('check')}</span>` : ''}</button>`)}
   `, (box, close) => {
     box.querySelector('[data-act=new]').addEventListener('click', async () => {
       close();
@@ -235,18 +235,41 @@ export function genreOptions(selected) {
 
 export function editTrack(t) {
   return sheet(html`
-    <div class="head">${cover(t.coverUrl, 48)}<div><div class="t">곡 정보 수정</div><div class="s">${t.title}</div></div></div>
+    <div class="head">${cover(t.coverUrl, 48, '', t.id, t.title)}<div><div class="t">곡 정보 수정</div><div class="s">${t.title}</div></div></div>
     <div class="body">
       <div class="field"><label for="tr-title">곡 제목</label><input class="input" id="tr-title" maxlength="100" value="${t.title}" autofocus></div>
-      <div class="field"><label for="tr-artist">원곡 가수 <span class="muted small">(선택)</span></label><input class="input" id="tr-artist" maxlength="100" value="${t.originalArtist || ''}"></div>
+      <div class="field"><span class="label">어떤 곡인가요?</span>
+        <div class="seg two" id="tr-work">
+          <button type="button" data-w="COVER" class="${t.workType !== 'ORIGINAL' ? 'on' : ''}">커버곡</button>
+          <button type="button" data-w="ORIGINAL" class="${t.workType === 'ORIGINAL' ? 'on' : ''}">자작곡</button>
+        </div></div>
+      <div id="tr-orig" class="orig-fields ${t.workType === 'ORIGINAL' ? 'hidden' : ''}">
+        <div class="row2">
+          <div class="field"><label for="tr-otitle">원곡 제목</label><input class="input" id="tr-otitle" maxlength="100" value="${t.originalTitle || ''}"></div>
+          <div class="field"><label for="tr-artist">원곡 가수</label><input class="input" id="tr-artist" maxlength="100" value="${t.originalArtist || ''}"></div>
+        </div>
+        <details class="more-fields" ${t.lyricist || t.composer ? 'open' : ''}><summary>작사 · 작곡도 적기 <span class="muted">(선택)</span></summary>
+          <div class="row2">
+            <div class="field"><label for="tr-lyr">작사</label><input class="input" id="tr-lyr" maxlength="100" value="${t.lyricist || ''}"></div>
+            <div class="field"><label for="tr-comp">작곡</label><input class="input" id="tr-comp" maxlength="100" value="${t.composer || ''}"></div>
+          </div></details>
+      </div>
       <div class="field"><label for="tr-genre">장르</label><select class="input" id="tr-genre">${genreOptions(t.genreId)}</select></div>
       <div class="field"><label for="tr-desc">설명 <span class="muted small">(선택)</span></label><textarea class="input" id="tr-desc" maxlength="1000" rows="3">${t.description || ''}</textarea></div>
       <label class="switch"><span><b>공개</b><div class="muted small">끄면 나만 듣습니다. 남의 플레이리스트에 담긴 곳에서도 재생할 수 없게 됩니다.</div></span><input type="checkbox" id="tr-public" ${t.isPublic ? 'checked' : ''}></label>
-      <div class="field"><span class="label">표지</span><div class="actions" style="margin:0;justify-content:flex-start"><button class="btn sm" data-act="cover">${ic('image')}표지 바꾸기</button>${t.coverUrl && !t.youtubeId ? html`<button class="btn sm ghost" data-act="uncover">표지 지우기</button>` : ''}</div></div>
+      <div class="field"><span class="label">표지</span><div class="actions" style="margin:0;justify-content:flex-start"><button class="btn sm" data-act="cover">${ic('image')}표지 바꾸기</button>${t.coverUrl ? html`<button class="btn sm ghost" data-act="uncover">표지 지우기</button>` : ''}</div></div>
     </div>
     <div class="foot"><button class="btn ghost" data-act="cancel">취소</button><button class="btn primary" data-act="save">저장</button></div>
   `, (box, close) => {
     box.querySelector('[data-act=cancel]').onclick = () => close(false);
+    let workType = t.workType === 'ORIGINAL' ? 'ORIGINAL' : 'COVER';
+    box.querySelector('#tr-work').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-w]');
+      if (!b) return;
+      workType = b.dataset.w;
+      box.querySelectorAll('#tr-work button').forEach((x) => x.classList.toggle('on', x === b));
+      box.querySelector('#tr-orig').classList.toggle('hidden', workType !== 'COVER');
+    });
     box.querySelector('[data-act=cover]').onclick = async () => {
       const f = await pickFile('image/*');
       if (!f) return;
@@ -263,9 +286,14 @@ export function editTrack(t) {
     });
     box.querySelector('[data-act=save]').onclick = async () => {
       const isPublic = box.querySelector('#tr-public').checked;
+      const val = (id) => box.querySelector(id).value.trim();
+      const work = workType === 'COVER'
+        ? { workType, originalTitle: val('#tr-otitle'), originalArtist: val('#tr-artist'), lyricist: val('#tr-lyr'), composer: val('#tr-comp') }
+        : { workType };
+      if (workType === 'COVER' && (!work.originalTitle || !work.originalArtist)) return window.dlg.alert('커버곡은 원곡 제목과 원곡 가수를 꼭 적어 주세요.');
       try {
         await patch(`/api/tracks/${t.id}`, {
-          title: box.querySelector('#tr-title').value, originalArtist: box.querySelector('#tr-artist').value,
+          title: box.querySelector('#tr-title').value, ...work,
           genreId: box.querySelector('#tr-genre').value || null, description: box.querySelector('#tr-desc').value, isPublic,
         });
         toast('저장했습니다.');

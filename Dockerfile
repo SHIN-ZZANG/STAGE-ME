@@ -19,7 +19,8 @@ ENV NODE_ENV=production
 ENV PORT=3000
 ENV HOST=0.0.0.0
 # alpine 에는 tzdata 가 없어 TZ 만으로는 로컬 시각이 바뀌지 않는다. 로그 시각을 한국 시각으로 맞춘다.
-RUN apk add --no-cache tzdata
+# ffmpeg — 올린 영상 · wav · flac 을 mp3 로 바꾼다(src/lib/media.js). 없으면 곡을 올릴 수 없다.
+RUN apk add --no-cache tzdata ffmpeg
 ENV TZ=Asia/Seoul
 
 COPY --from=deps --chown=node:node /app/node_modules ./node_modules
@@ -28,7 +29,7 @@ COPY --chown=node:node src ./src
 COPY --chown=node:node public ./public
 COPY --chown=node:node scripts ./scripts
 
-# 업로드(음원 · 영상 · 이미지) · 로그 폴더. 내용은 compose 의 bind mount 가 채운다.
+# 업로드(음원 · 이미지 · 변환 대기 원본) · 로그 폴더. 내용은 compose 의 bind mount 가 채운다.
 RUN mkdir -p /app/data /app/logs && chown node:node /app/data /app/logs
 
 USER node

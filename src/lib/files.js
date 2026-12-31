@@ -1,7 +1,7 @@
 /* 업로드 파일 저장소.
    data/images — 프로필 · 표지 이미지. 이름이 무작위라 /img/ 로 바로 내보낸다.
-   data/media  — 음원 · 영상. 정적 서빙하지 않는다 — 서명된 재생 주소(/media/<토큰>)로만 나간다(비공개 곡 보호).
-   data/tmp    — 받는 중인 파일. 다 받고 형식을 확인한 뒤 옮긴다. */
+   data/media  — 음원(예전 곡은 영상도). 정적 서빙하지 않는다 — 서명된 재생 주소(/media/<토큰>)로만 나간다(비공개 곡 보호).
+   data/tmp    — 받는 중인 파일(.part) · 변환을 기다리는 원본(<업로드 id>.src). */
 
 import fs from 'fs';
 import fsp from 'fs/promises';
@@ -91,21 +91,28 @@ async function saveImage(req) {
   return name;
 }
 
-/** 음원 · 영상 하나를 받아 data/media 에 둔다. kind = AUDIO | VIDEO */
-async function saveMedia(req, kind) {
-  const max = kind === 'VIDEO' ? config.upload.videoMax : config.upload.audioMax;
-  const got = await receive(req, max);
-  const type = detectMedia(got.head, kind);
+/**
+ * 음원 · 영상 원본 하나를 받아 data/tmp/<id>.src 에 둔다 — 변환(convert.js)이 data/media 의 음원으로 바꾼다.
+ * 돌려주는 것: { id, srcPath, size, kind }
+ */
+async function saveRaw(req) {
+  const got = await receive(req, config.upload.mediaMax);
+  const type = detectMedia(got.head);
   if (!type) {
     await discard(got.tmpPath);
-    throw new AppError(415, kind === 'VIDEO'
-      ? '영상은 mp4 · mov 파일만 올릴 수 있습니다.'
-      : '음원은 mp3 · m4a · wav 파일만 올릴 수 있습니다.');
+    throw new AppError(415, '음원 · 영상 파일만 올릴 수 있습니다. (mp3 · m4a · wav · flac · mp4 · mov 등)');
   }
-  const name = newName(type.ext);
-  await fsp.rename(got.tmpPath, path.join(DIRS.media, name));
-  return { name, mime: type.mime, size: got.size };
+  const id = crypto.randomBytes(16).toString('hex');
+  const srcPath = srcFile(id);
+  await fsp.rename(got.tmpPath, srcPath);
+  return { id, srcPath, size: got.size, kind: type.kind };
 }
+
+/** 업로드 원본 자리(변환 전). id 는 32자 16진수만. */
+const srcFile = (id) => {
+  if (!/^[a-f0-9]{32}$/.test(String(id))) throw new Error('잘못된 업로드 id');
+  return path.join(DIRS.tmp, `${id}.src`);
+};
 
 /** 지우기 — 없으면 조용히 넘어간다(이미 지워진 것과 같다). DB 커밋 뒤에 부른다. */
 async function removeFiles(list) {
@@ -119,8 +126,8 @@ async function removeFiles(list) {
   }
 }
 
-/** 오래된 받는 중 파일(.part) 정리 — 끊긴 업로드가 남긴다. */
-async function sweepTmp(maxAgeMs = 2 * 3600 * 1000) {
+/** 오래된 받는 중 파일(.part) · 버려진 원본(.src) 정리. 변환을 기다리는 원본이 지워지지 않게 넉넉히 6시간. */
+async function sweepTmp(maxAgeMs = 6 * 3600 * 1000) {
   const now = Date.now();
   for (const name of await fsp.readdir(DIRS.tmp).catch(() => [])) {
     const p = path.join(DIRS.tmp, name);
@@ -131,4 +138,4 @@ async function sweepTmp(maxAgeMs = 2 * 3600 * 1000) {
   }
 }
 
-export { DIRS, ensureDirs, isFileName, saveImage, saveMedia, removeFiles, sweepTmp };
+export { DIRS, ensureDirs, isFileName, saveImage, saveRaw, srcFile, removeFiles, sweepTmp };

@@ -1,6 +1,6 @@
 /* 입력 화면 — 로그인 · 첫 로그인 추가 정보(온보딩) · 설정 · 곡 올리기. */
 
-import { html, mount, ic, avatar, cover, state, isMember, get, post, patch, del, upload, toast, showError, pickFile, squareJpeg, debounce, fmtTime, fmtBytes } from './core.js';
+import { html, mount, ic, avatar, cover, state, isMember, get, post, patch, del, upload, toast, showError, pickFile, debounce, fmtTime, fmtBytes } from './core.js';
 import { genreOptions, go } from './components.js';
 import * as pwa from './install.js';
 import { cropImage } from './cropper.js';
@@ -45,7 +45,7 @@ export function login(view) {
     <img class="logo only-light" src="/icons/logo.png" alt="STAGE-ME"><img class="logo only-dark" src="/icons/logo-dark.png" alt="STAGE-ME">
     <p>내가 부른 노래로 만드는 나만의 음악앱.<br>카카오로 3초 만에 시작하세요.</p>
     ${err ? html`<div class="box small" style="margin-bottom:14px;color:var(--pink)">${err}</div>` : ''}
-    ${state.kakao.enabled ? html`<a class="btn kakao lg block" id="kakao-btn" href="${href}">카카오로 시작하기</a>`
+    ${state.kakao.enabled ? html`<a class="btn kakao lg block" id="kakao-btn" href="${href}" aria-label="카카오로 시작하기">${ic('kakao')}시작하기</a>`
       : html`<div class="box small">카카오 로그인이 아직 설정되지 않았습니다.</div>`}
     <div class="fine">처음이면 로그인 후 계정명 · 닉네임을 정합니다.<br>시작하면 <a href="/terms/">이용약관</a> · <a href="/privacy/">개인정보처리방침</a>에 동의하게 됩니다.</div>
   </div></div>`);
@@ -163,6 +163,7 @@ export function onboarding(view) {
       </div>
       <div class="field"><span class="label">내 장르 <span class="muted small">(1~5개)</span></span><div id="ob-genres"></div></div>
       <div class="field"><label for="ob-bio">소개 <span class="muted small">(선택)</span></label><textarea class="input" id="ob-bio" maxlength="300" rows="3" placeholder="어떤 노래를 부르는지 소개해 주세요."></textarea></div>
+      <label class="check"><input type="checkbox" id="ob-age14"><span>만 14세 이상입니다.</span></label>
       <label class="check"><input type="checkbox" id="ob-agree"><span><a href="/terms/" target="_blank" style="text-decoration:underline">이용약관</a>과 <a href="/privacy/" target="_blank" style="text-decoration:underline">개인정보처리방침</a>에 동의합니다. 내가 올리는 곡의 저작권 책임이 나에게 있음을 이해합니다.</span></label>
       <div class="actions" style="justify-content:flex-start"><button class="btn primary lg" type="submit" id="ob-submit">시작하기</button><button class="btn ghost" type="button" id="ob-cancel">가입 취소</button></div>
     </form>`);
@@ -184,6 +185,7 @@ export function onboarding(view) {
     if (!handle) return window.dlg.alert('계정명을 입력해 주세요.');
     if (!nickname.trim()) return window.dlg.alert('닉네임을 입력해 주세요.');
     if (!selected.size) return window.dlg.alert('내 장르를 1개 이상 골라 주세요.');
+    if (!$(view, '#ob-age14').checked) return window.dlg.alert('만 14세 이상만 가입할 수 있습니다.');
     if (!$(view, '#ob-agree').checked) return window.dlg.alert('이용약관 · 개인정보처리방침에 동의해 주세요.');
     if (!hc.ok() || !nc.ok()) {
       // 확인이 아직이거나 실패 — 서버가 다시 판정하므로 그대로 보내되, 실패 문구가 있으면 먼저 알린다.
@@ -194,7 +196,7 @@ export function onboarding(view) {
     const btn = $(view, '#ob-submit');
     btn.disabled = true;
     try {
-      await post('/api/onboarding', { handle, nickname, genreIds: [...selected], bio: $(view, '#ob-bio').value, agree: true });
+      await post('/api/onboarding', { handle, nickname, genreIds: [...selected], bio: $(view, '#ob-bio').value, agree: true, age14: true });
       await window.dlg.alert('나만의 음악앱이 생겼어요!\n이제 내가 부른 노래를 올려 보세요.', '환영합니다');
       location.href = back && back !== '/' ? back : '/upload';
     } catch (err) {
@@ -290,19 +292,11 @@ export function settings(view) {
 }
 
 // ---------- 곡 올리기 ----------
-/** 고른 파일의 길이(초)를 브라우저가 읽는다. 못 읽으면 null. */
-function readDuration(file, kind) {
-  return new Promise((resolve) => {
-    const el = document.createElement(kind === 'VIDEO' ? 'video' : 'audio');
-    const url = URL.createObjectURL(file);
-    const done = (v) => { URL.revokeObjectURL(url); resolve(v); };
-    el.preload = 'metadata';
-    el.onloadedmetadata = () => done(Number.isFinite(el.duration) ? Math.round(el.duration) : null);
-    el.onerror = () => done(null);
-    setTimeout(() => done(null), 8000);
-    el.src = url;
-  });
-}
+/* 음원만 올린다. 영상 · wav · flac 을 고르면 서버가 mp3 로 바꾼다(유튜브 링크는 받지 않는다).
+   파일을 고르는 즉시 올리고 변환을 시작한다 — 사용자가 곡 정보를 쓰는 동안 끝난다.
+   변환이 덜 끝났는데 올리기를 누르면, 끝나는 대로 이어서 등록한다. */
+const MEDIA_ACCEPT = 'audio/*,video/*,.mp3,.m4a,.wav,.flac,.ogg,.aif,.aiff,.mp4,.mov,.webm,.mkv,.avi';
+const isVideoFile = (f) => /^video\//.test(f.type) || /\.(mp4|mov|webm|mkv|avi)$/i.test(f.name);
 
 export async function uploadView(view) {
   if (!isMember()) { go('/login?r=/upload'); return; }
@@ -310,102 +304,161 @@ export async function uploadView(view) {
   const want = Number(new URLSearchParams(location.search).get('playlist')) || 0;
   let lists = [];
   try { lists = await get('/api/me/playlists'); } catch (err) { showError(err); }
-  let source = 'YOUTUBE';
-  let file = null;
-  let yt = null;
   const L = state.limits;
+  let workType = 'COVER';
 
   mount(view, html`
     <h1 class="page">곡 올리기</h1>
     <form class="form" id="up-form" novalidate>
-      <div class="field"><span class="label">올리는 방법</span>
-        <div class="seg" id="up-seg">
-          <button type="button" data-s="YOUTUBE" class="on">${ic('youtube')}유튜브 링크</button>
-          <button type="button" data-s="AUDIO">${ic('music')}음원 파일</button>
-          <button type="button" data-s="VIDEO">${ic('video')}영상 파일</button>
-        </div>
-      </div>
-      <div id="up-src"></div>
+      <div class="field"><span class="label">음원 파일</span><div id="up-file"></div>
+        <div class="hint">영상(mp4 · mov 등)을 올리면 소리만 뽑아 음원(mp3)으로 저장합니다. wav · flac 도 mp3 로 바꿔 둡니다.</div></div>
       <div class="field"><span class="label">표지 사진 <span class="muted small">(선택)</span></span><div id="up-cover"></div>
-        <div class="hint">고르지 않으면 유튜브 곡은 영상 썸네일, 파일 곡은 기본 그림이 표지가 됩니다. 나중에 곡 정보 수정에서 바꿀 수 있어요.</div></div>
+        <div class="hint">고르지 않으면 영상의 한 장면이나 음원에 들어 있는 앨범 그림을 씁니다. 나중에 곡 정보 수정에서 바꿀 수 있어요.</div></div>
       <div class="field"><label for="up-title">곡 제목</label><input class="input" id="up-title" maxlength="100" placeholder="예: 밤편지 (cover)"></div>
-      <div class="field"><label for="up-artist">원곡 가수 <span class="muted small">(선택)</span></label><input class="input" id="up-artist" maxlength="100" placeholder="예: 아이유"></div>
+      <div class="field"><span class="label">어떤 곡인가요?</span>
+        <div class="seg two" id="up-work">
+          <button type="button" data-w="COVER" class="on">${ic('music')}커버곡<span class="small muted">다른 사람의 노래를 불렀어요</span></button>
+          <button type="button" data-w="ORIGINAL">${ic('edit')}자작곡<span class="small muted">내가 만든 노래예요</span></button>
+        </div></div>
+      <div id="up-orig" class="orig-fields">
+        <div class="row2">
+          <div class="field"><label for="up-otitle">원곡 제목</label><input class="input" id="up-otitle" maxlength="100" placeholder="예: 밤편지"></div>
+          <div class="field"><label for="up-artist">원곡 가수</label><input class="input" id="up-artist" maxlength="100" placeholder="예: 아이유"></div>
+        </div>
+        <details class="more-fields"><summary>작사 · 작곡도 적기 <span class="muted">(선택)</span></summary>
+          <div class="row2">
+            <div class="field"><label for="up-lyr">작사</label><input class="input" id="up-lyr" maxlength="100"></div>
+            <div class="field"><label for="up-comp">작곡</label><input class="input" id="up-comp" maxlength="100"></div>
+          </div></details>
+      </div>
       <div class="field"><label for="up-genre">장르</label><select class="input" id="up-genre">${genreOptions(state.me.genreIds?.[0])}</select></div>
       <div class="field"><label for="up-pl">담을 플레이리스트</label><select class="input" id="up-pl"><option value="">담지 않음</option>${lists.map((p) => html`<option value="${p.id}" ${(want ? want === p.id : lists[0]?.id === p.id) ? 'selected' : ''}>${p.title}</option>`)}</select></div>
       <div class="field"><label for="up-desc">설명 <span class="muted small">(선택)</span></label><textarea class="input" id="up-desc" maxlength="1000" rows="3"></textarea></div>
       <label class="switch"><span><b>공개</b><div class="muted small">끄면 나만 듣습니다. 다른 사람이 검색하거나 플레이리스트에 담을 수 없습니다.</div></span><input type="checkbox" id="up-public" checked></label>
-      <div class="box small muted">직접 부른 노래만 올려 주세요. 원곡 음원을 그대로 올리거나 남의 영상을 올리면 저작권 신고로 가려질 수 있습니다.</div>
-      <div id="up-progress" class="hidden"><div class="progress"><i id="up-bar"></i></div><div class="small muted" id="up-ptext" style="margin-top:6px"></div></div>
-      <div class="actions" style="justify-content:flex-start"><button class="btn primary lg" type="submit" id="up-submit">올리기</button></div>
+      <div class="small muted" id="up-rights-text"></div>
+      <div class="actions" style="justify-content:flex-start"><button class="btn primary lg" type="submit" id="up-submit">올리기</button><span class="small muted" id="up-wait"></span></div>
     </form>`);
 
-  const srcEl = $(view, '#up-src');
+  const form = $(view, '#up-form');
   const titleEl = $(view, '#up-title');
-  const paintSrc = () => {
-    if (source === 'YOUTUBE') {
-      mount(srcEl, html`<div class="field"><label for="up-yt">유튜브 주소</label><input class="input" id="up-yt" placeholder="https://youtu.be/… 또는 https://www.youtube.com/watch?v=…" autocomplete="off">
-        <div class="hint">쇼츠 주소도 됩니다. 다른 사이트 재생(퍼가기)을 막아 둔 영상은 올릴 수 없습니다.</div><div id="up-yt-prev" style="margin-top:10px"></div></div>`);
-      const inp = $(srcEl, '#up-yt');
-      const check = debounce(async () => {
-        const url = inp.value.trim();
-        const prev = $(srcEl, '#up-yt-prev');
-        yt = null;
-        if (!url) { mount(prev, ''); return; }
-        mount(prev, html`<div class="small muted">확인 중…</div>`);
-        try {
-          const r = await post('/api/youtube/check', { url });
-          if (inp.value.trim() !== url) return;
-          yt = r;
-          mount(prev, html`<div class="preview-card">${cover(r.thumbUrl, null)}<div><div style="font-weight:700">${r.title || '제목을 확인하지 못했습니다'}</div><div class="small muted">${r.author || ''}</div></div></div>`);
-          if (!titleEl.value && r.title) titleEl.value = r.title.slice(0, 100);
-        } catch (err) {
-          mount(prev, html`<div class="small" style="color:var(--pink-text)">${err.message}</div>`);
-        }
-        // 표지 자리에 유튜브 썸네일(직접 고른 사진이 없을 때)
-        paintCover();
-      }, 500);
-      inp.addEventListener('input', check);
-      inp.addEventListener('paste', () => setTimeout(check, 0));
+  const fileEl = $(view, '#up-file');
+  const alive = () => document.body.contains(form);
+
+  // ---- 파일: 고르면 바로 올리고 변환 상태를 본다 ----
+  // up = { file, phase: 'sending' | 'CONVERTING' | 'READY' | 'FAILED', sent, progress, id, error, durationSec, coverUrl }
+  let up = null;
+  let sendCtl = null;
+  let pollTimer = null;
+  const waiters = new Set(); // 변환이 끝나길 기다리는 올리기 버튼
+
+  const settle = () => { if (up && ['READY', 'FAILED'].includes(up.phase)) { for (const w of waiters) w(); waiters.clear(); } };
+  const paintFile = () => {
+    if (!up) {
+      mount(fileEl, html`<div class="dropzone" id="up-drop" tabindex="0" role="button"><b>파일을 끌어다 놓거나 눌러서 고르세요</b>
+        <div class="small">음원(mp3 · m4a · wav · flac) 또는 영상(mp4 · mov) · ${L.mediaMB}MB · ${L.maxMinutes}분까지</div></div>`);
     } else {
-      const isVideo = source === 'VIDEO';
-      mount(srcEl, html`<div class="field"><span class="label">${isVideo ? '영상 파일' : '음원 파일'}</span>
-        <div class="dropzone" id="up-drop" tabindex="0" role="button">${file ? html`<b>${file.name}</b><div class="small">${fmtBytes(file.size)}${file._dur ? ` · ${fmtTime(file._dur)}` : ''} — 눌러서 바꾸기</div>`
-          : html`<b>파일을 끌어다 놓거나 눌러서 고르세요</b><div class="small">${isVideo ? `mp4 · mov, ${L.videoMB}MB 까지` : `mp3 · m4a · wav, ${L.audioMB}MB 까지`}</div>`}</div></div>`);
-      const drop = $(srcEl, '#up-drop');
-      const take = async (f) => {
-        if (!f) return;
-        const max = (isVideo ? L.videoMB : L.audioMB) * 1048576;
-        if (f.size > max) return window.dlg.alert(`파일이 너무 큽니다. ${isVideo ? L.videoMB : L.audioMB}MB 까지 올릴 수 있습니다.`);
-        f._dur = await readDuration(f, source);
-        if (f._dur === null) {
-          const go2 = await window.dlg.confirm('이 브라우저에서 재생할 수 없는 파일일 수 있습니다.\n그래도 올릴까요?', '파일 확인');
-          if (!go2) return;
-        }
-        file = f;
-        if (!titleEl.value) titleEl.value = f.name.replace(/\.[^.]+$/, '').slice(0, 100);
-        paintSrc();
-      };
-      drop.addEventListener('click', async () => take(await pickFile(isVideo ? 'video/mp4,video/quicktime,.mp4,.mov' : 'audio/mpeg,audio/mp4,audio/x-m4a,audio/wav,.mp3,.m4a,.wav')));
-      drop.addEventListener('keydown', async (e) => { if (e.key === 'Enter') take(await pickFile(isVideo ? 'video/*' : 'audio/*')); });
+      const f = up.file;
+      const pct = up.phase === 'sending' ? up.sent : up.phase === 'CONVERTING' ? up.progress : 100;
+      const state2 = {
+        sending: `올리는 중… ${Math.round(up.sent)}%`,
+        CONVERTING: up.progress ? `음원으로 바꾸는 중… ${up.progress}%` : (isVideoFile(f) ? '영상에서 소리를 뽑는 중…' : '음원 확인 중…'),
+        READY: `준비됐어요 · ${fmtTime(up.durationSec)}${isVideoFile(f) ? ' · 영상에서 음원으로 바꿈' : ''}`,
+        FAILED: up.error || '올리지 못했습니다.',
+      }[up.phase];
+      mount(fileEl, html`<div class="up-file ${up.phase === 'FAILED' ? 'bad' : up.phase === 'READY' ? 'ok' : ''}">
+        <div class="up-file-row">${ic(isVideoFile(f) ? 'video' : 'music')}<div class="grow"><b>${f.name}</b><div class="small muted">${fmtBytes(f.size)}</div></div>
+          <button type="button" class="btn sm ghost" id="up-change">${up.phase === 'FAILED' ? '다른 파일' : '바꾸기'}</button></div>
+        ${up.phase !== 'FAILED' ? html`<div class="progress"><i style="width:${pct}%"></i></div>` : ''}
+        <div class="small up-file-state">${up.phase === 'READY' ? ic('check') : ''}${state2}</div></div>`);
+    }
+    const drop = $(fileEl, '#up-drop');
+    if (drop) {
+      drop.addEventListener('click', async () => take(await pickFile(MEDIA_ACCEPT)));
+      drop.addEventListener('keydown', async (e) => { if (e.key === 'Enter') take(await pickFile(MEDIA_ACCEPT)); });
       drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
       drop.addEventListener('dragleave', () => drop.classList.remove('over'));
       drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('over'); take(e.dataTransfer.files?.[0]); });
     }
+    $(fileEl, '#up-change')?.addEventListener('click', async () => take(await pickFile(MEDIA_ACCEPT)));
   };
-  paintSrc();
 
-  // 표지 사진 — 고르는 즉시 정사각형 800px JPEG 로 줄여 둔다. 올리기는 곡을 만든 뒤에 한다.
+  /** 올리던 · 올린 파일을 버린다(다른 파일로 바꿀 때 · 화면을 떠날 때). */
+  const dropUpload = () => {
+    sendCtl?.abort();
+    sendCtl = null;
+    clearTimeout(pollTimer);
+    if (up?.id) del(`/api/uploads/${up.id}`).catch(() => {});
+    up = null;
+  };
+
+  const poll = async () => {
+    if (!up?.id || !alive()) return;
+    const mine = up;
+    try {
+      const r = await get(`/api/uploads/${up.id}`);
+      if (up !== mine) return;
+      Object.assign(up, { phase: r.status, progress: r.progress, error: r.error, durationSec: r.durationSec, coverUrl: r.coverUrl });
+    } catch (err) {
+      if (up !== mine) return;
+      Object.assign(up, { phase: 'FAILED', error: err.message });
+    }
+    paintFile();
+    paintCover();
+    settle();
+    if (up.phase === 'CONVERTING') pollTimer = setTimeout(poll, 1000);
+  };
+
+  const take = async (f) => {
+    if (!f) return;
+    if (f.size > L.mediaMB * 1048576) return window.dlg.alert(`파일이 너무 큽니다. ${L.mediaMB}MB 까지 올릴 수 있습니다.`);
+    if (f.type && !/^(audio|video)\//.test(f.type)) return window.dlg.alert('음원 · 영상 파일만 올릴 수 있습니다.');
+    dropUpload();
+    const mine = { file: f, phase: 'sending', sent: 0, progress: 0 };
+    up = mine;
+    if (!titleEl.value) titleEl.value = f.name.replace(/\.[^.]+$/, '').slice(0, 100);
+    paintFile();
+    paintCover();
+    sendCtl = new AbortController();
+    try {
+      const r = await upload('/api/uploads', f, (x) => { if (up === mine) { mine.sent = x * 100; paintFile(); } }, { signal: sendCtl.signal });
+      if (up !== mine) { del(`/api/uploads/${r.uploadId}`).catch(() => {}); return; }
+      Object.assign(mine, { id: r.uploadId, phase: 'CONVERTING' });
+      paintFile();
+      poll();
+    } catch (err) {
+      if (up !== mine || err.data?.aborted) return;
+      Object.assign(mine, { phase: 'FAILED', error: err.message });
+      paintFile();
+      settle();
+    }
+  };
+  paintFile();
+
+  // 화면을 떠나면(다른 화면으로) 올리지 않은 파일을 버린다 — 서버도 2시간 뒤 지우지만 저장 공간을 바로 돌려준다.
+  const leaveWatch = new MutationObserver(() => { if (!alive()) { leaveWatch.disconnect(); if (!submitting) dropUpload(); } });
+  leaveWatch.observe(view, { childList: true });
+
+  // ---- 표지 ----
+  // 직접 고른 사진(자르기 창을 지난 JPEG)이 먼저, 없으면 파일에서 뽑은 표지 후보.
   let coverBlob = null;
   let coverUrl = null;
+  let useFileCover = true;
   const coverEl = $(view, '#up-cover');
   const paintCover = () => {
-    mount(coverEl, html`<div class="avatar-pick">${coverUrl ? html`<img class="thumb" src="${coverUrl}" alt="" style="width:84px;height:84px">` : cover(source === 'YOUTUBE' ? yt?.thumbUrl : null, 84)}
-      <div class="chips"><button type="button" class="btn sm" data-act="pick">${ic('image')}사진 ${coverBlob ? '바꾸기' : '고르기'}</button>${coverBlob ? html`<button type="button" class="btn sm ghost" data-act="remove">지우기</button>` : ''}</div></div>`);
+    const fileCover = up?.phase === 'READY' && useFileCover ? up.coverUrl : null;
+    mount(coverEl, html`<div class="avatar-pick">${coverUrl ? html`<img class="thumb" src="${coverUrl}" alt="" style="width:84px;height:84px">` : cover(fileCover, 84)}
+      <div><div class="chips"><button type="button" class="btn sm" data-act="pick">${ic('image')}사진 ${coverBlob ? '바꾸기' : '고르기'}</button>
+        ${coverBlob ? html`<button type="button" class="btn sm ghost" data-act="remove">지우기</button>` : ''}
+        ${!coverBlob && fileCover ? html`<button type="button" class="btn sm ghost" data-act="nofile">이 그림 안 쓰기</button>` : ''}
+        ${!coverBlob && !useFileCover && up?.coverUrl ? html`<button type="button" class="btn sm ghost" data-act="usefile">파일 그림 쓰기</button>` : ''}</div>
+        ${!coverBlob && fileCover ? html`<div class="small muted" style="margin-top:6px">${up && isVideoFile(up.file) ? '영상의 한 장면' : '음원에 들어 있는 앨범 그림'}</div>` : ''}</div></div>`);
   };
   coverEl.addEventListener('click', async (e) => {
     const b = e.target.closest('[data-act]');
     if (!b) return;
-    if (b.dataset.act === 'pick') {
+    const act = b.dataset.act;
+    if (act === 'nofile' || act === 'usefile') { useFileCover = act === 'usefile'; paintCover(); return; }
+    if (act === 'pick') {
       const f = await pickFile('image/*');
       if (!f) return;
       try {
@@ -422,51 +475,57 @@ export async function uploadView(view) {
   });
   paintCover();
 
-  $(view, '#up-seg').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-s]');
-    if (!b || b.dataset.s === source) return;
-    source = b.dataset.s;
-    file = null;
-    yt = null;
-    view.querySelectorAll('#up-seg button').forEach((x) => x.classList.toggle('on', x === b));
-    paintSrc();
-    paintCover();
+  // ---- 자작곡 · 커버 ----
+  const rightsText = () => (workType === 'COVER'
+    ? '원곡 음원을 그대로 올리면 안 돼요. 권리자가 신고하면 곡이 가려질 수 있습니다.'
+    : '내가 만들고 부른 노래를 올려 주세요.');
+  const paintWork = () => {
+    view.querySelectorAll('#up-work button').forEach((x) => x.classList.toggle('on', x.dataset.w === workType));
+    $(view, '#up-orig').classList.toggle('hidden', workType !== 'COVER');
+    $(view, '#up-rights-text').textContent = rightsText();
+  };
+  $(view, '#up-work').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-w]');
+    if (!b) return;
+    workType = b.dataset.w;
+    paintWork();
   });
+  paintWork();
 
-  $(view, '#up-form').addEventListener('submit', async (e) => {
+  // ---- 올리기 ----
+  let submitting = false;
+  form.addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (submitting) return;
+    const val = (id) => $(view, id).value.trim();
     const body = {
-      source,
       title: titleEl.value,
-      originalArtist: $(view, '#up-artist').value,
+      workType,
       genreId: $(view, '#up-genre').value || null,
       description: $(view, '#up-desc').value,
       isPublic: $(view, '#up-public').checked,
       playlistId: $(view, '#up-pl').value || null,
     };
-    if (source === 'YOUTUBE') {
-      body.youtube = $(view, '#up-yt')?.value.trim();
-      if (!body.youtube) return window.dlg.alert('유튜브 주소를 넣어 주세요.');
-    } else if (!file) return window.dlg.alert('올릴 파일을 골라 주세요.');
+    if (workType === 'COVER') Object.assign(body, { originalTitle: val('#up-otitle'), originalArtist: val('#up-artist'), lyricist: val('#up-lyr'), composer: val('#up-comp') });
+    if (!up) return window.dlg.alert('올릴 파일을 골라 주세요.');
+    if (up.phase === 'FAILED') return window.dlg.alert(`${up.error || '파일을 올리지 못했습니다.'}\n다른 파일을 골라 주세요.`);
     if (!body.title.trim()) return window.dlg.alert('곡 제목을 넣어 주세요.');
+    if (workType === 'COVER' && (!body.originalTitle || !body.originalArtist)) return window.dlg.alert('커버곡은 원곡 제목과 원곡 가수를 꼭 적어 주세요.');
 
     const btn = $(view, '#up-submit');
-    const prog = $(view, '#up-progress');
+    const waitEl = $(view, '#up-wait');
+    submitting = true;
     btn.disabled = true;
     try {
-      if (source !== 'YOUTUBE') {
-        prog.classList.remove('hidden');
-        const bar = $(view, '#up-bar');
-        const txt = $(view, '#up-ptext');
-        const up = await upload(`/api/uploads?kind=${source}`, file, (r) => {
-          bar.style.width = `${Math.round(r * 100)}%`;
-          txt.textContent = r < 1 ? `올리는 중… ${Math.round(r * 100)}%` : '파일 확인 중…';
-        });
-        body.uploadId = up.uploadId;
-        body.durationSec = file._dur;
-        txt.textContent = '저장 중…';
+      if (!['READY', 'FAILED'].includes(up.phase)) {
+        waitEl.textContent = '음원 변환이 끝나면 바로 올립니다…';
+        await new Promise((r) => waiters.add(r));
+        if (!alive()) return;
+        if (up.phase === 'FAILED') throw new Error(`${up.error || '파일을 올리지 못했습니다.'}\n다른 파일을 골라 주세요.`);
       }
-      const r = await post('/api/tracks', body);
+      waitEl.textContent = '저장 중…';
+      const r = await post('/api/tracks', { ...body, uploadId: up.id, useFileCover: useFileCover && !coverBlob });
+      up = null; // 곡이 됐다 — 화면을 떠나도 지우지 않는다
       // 표지는 곡이 생긴 뒤에 붙인다. 실패해도 곡은 이미 올라갔으니 곡 화면으로 가서 알린다.
       let coverFailed = null;
       if (coverBlob) {
@@ -480,8 +539,10 @@ export async function uploadView(view) {
       else toast('곡을 올렸습니다.');
     } catch (err) {
       btn.disabled = false;
-      prog.classList.add('hidden');
+      waitEl.textContent = '';
       showError(err);
+    } finally {
+      submitting = false;
     }
   });
 }

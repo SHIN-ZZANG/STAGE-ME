@@ -26,12 +26,12 @@ app.set('trust proxy', 'loopback, uniquelocal');
 
 app.use(requestLogger);
 
-// 보안 머리글. 유튜브 플레이어(iframe · 스크립트) · 썸네일, 카카오 SDK 만 바깥에서 받는다.
+// 보안 머리글. 카카오 SDK 만 바깥에서 받는다(유튜브는 2026-12-31 부터 쓰지 않는다).
 const CSP = [
   "default-src 'self'",
-  "script-src 'self' https://www.youtube.com https://s.ytimg.com https://t1.kakaocdn.net",
-  "frame-src https://www.youtube.com https://www.youtube-nocookie.com",
-  "img-src 'self' data: blob: https://i.ytimg.com",
+  "script-src 'self' https://t1.kakaocdn.net",
+  "frame-src 'none'",
+  "img-src 'self' data: blob:",
   "media-src 'self' blob:",
   // 카카오톡 앱 로그인은 SDK 가 이 화면에서 kauth 에 결과를 물어본다(code.json) — 막으면 로그인 화면에 그대로 머문다.
   "connect-src 'self' https://kauth.kakao.com",

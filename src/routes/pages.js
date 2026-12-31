@@ -11,7 +11,6 @@ import * as db from '../lib/db.js';
 import log from '../logger.js';
 import { wrap } from '../lib/http.js';
 import { memberSql, playlistSql, trackSql } from '../lib/visibility.js';
-import { thumbUrl } from '../lib/youtube.js';
 import { normHandle, HANDLE_RE } from '../lib/validate.js';
 
 const router = express.Router();
@@ -87,13 +86,13 @@ async function metaFor(p) {
   }
   m = /^\/track\/([1-9][0-9]{0,9})\/?$/.exec(p);
   if (m) {
-    const r = await db.one(`SELECT t.title, t.original_artist, t.cover_file, t.source, t.youtube_id, m.nickname
+    const r = await db.one(`SELECT t.title, t.original_artist, t.cover_file, m.nickname
       FROM sm_tracks t JOIN sm_members m ON m.id = t.owner_id WHERE t.id = ? AND ${trackSql('t', 'm', 0)}`, [Number(m[1])]);
     if (!r) return null;
     return {
       title: `${r.title} — ${r.nickname} | STAGE-ME`,
       description: `${r.nickname}님이 부른 ${r.title}${r.original_artist ? ` (원곡 ${r.original_artist})` : ''}`,
-      image: img(r.cover_file) || (r.source === 'YOUTUBE' ? thumbUrl(r.youtube_id) : DEFAULT_META.image),
+      image: img(r.cover_file) || DEFAULT_META.image,
       type: 'music.song',
     };
   }

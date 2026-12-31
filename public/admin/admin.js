@@ -1,4 +1,4 @@
-/* 관리자 화면 — 현황 · 신고 · 곡 · 회원 · 장르. 서버(/admin/api/*)가 ADMIN 만 통과시킨다. 화면이 감추는 것은 길잡이일 뿐. */
+/* 관리자 화면 — 현황 · 신고 · 곡 · 회원 · 장르 · 재생 보고(저작권 이용 내역). 서버(/admin/api/*)가 ADMIN 만 통과시킨다. 화면이 감추는 것은 길잡이일 뿐. */
 
 import { html, mount, get, post, patch, del, toast, avatar, cover, fmtBytes, fmtTime, fmtDate, debounce } from '/js/core.js';
 
@@ -65,7 +65,8 @@ async function reports(status = 'OPEN', page = 1) {
     <div class="ad-table-wrap"><table class="ad"><thead><tr><th>번호</th><th>대상</th><th>사유</th><th>내용</th><th>신고자</th><th>접수</th><th>처리</th></tr></thead><tbody>
     ${d.items.length ? d.items.map((r) => html`<tr>
       <td class="nowrap">${r.id}</td>
-      <td>${TARGET[r.target_type]} #${r.target_id}<div class="muted">${r.target_label || '(삭제됨)'}</div>${r.target_hidden ? html`<span class="badge warn">가림</span>` : ''}</td>
+      <td>${TARGET[r.target_type]} #${r.target_id}<div class="muted">${r.target_label || '(삭제됨)'}</div>${r.target_hidden ? html`<span class="badge warn">가림</span>` : ''}
+        ${r.owner_strikes ? html` <span class="badge ${r.owner_strikes >= d.strikeLimit ? 'warn' : ''}" title="이 회원의 곡 중 저작권 신고로 가린 곡">저작권 가림 ${r.owner_strikes}곡</span>` : ''}</td>
       <td class="nowrap">${REASON[r.reason]}</td>
       <td><div class="detail">${r.detail || ''}</div>${r.contact ? html`<div class="muted">연락처: ${r.contact}</div>` : ''}${r.admin_note ? html`<div class="muted">메모: ${r.admin_note}</div>` : ''}</td>
       <td class="nowrap">${r.reporter_handle ? `@${r.reporter_handle}` : '비회원'}</td>
@@ -102,9 +103,9 @@ async function tracks(q = '', hidden = false, page = 1) {
     <div class="ad-table-wrap"><table class="ad"><thead><tr><th>번호</th><th>곡</th><th>올린 사람</th><th>방식</th><th>상태</th><th>좋아요 · 재생</th><th>올린 날</th><th></th></tr></thead><tbody>
     ${d.items.length ? d.items.map((t) => html`<tr>
       <td>${t.id}</td>
-      <td><div class="cell-user">${cover(t.coverUrl, 40)}<div><a href="/track/${t.id}" target="_blank">${t.title}</a><div class="muted">${t.original_artist || ''} · ${fmtTime(t.duration_sec)}</div></div></div></td>
+      <td><div class="cell-user">${cover(t.coverUrl, 40, '', t.id, t.title)}<div><a href="/track/${t.id}" target="_blank">${t.title}</a><div class="muted">${t.work_type === 'ORIGINAL' ? '자작곡' : `커버 · ${t.original_title || '원곡 제목 없음'} — ${t.original_artist || '원곡 가수 없음'}`} · ${fmtTime(t.duration_sec)}</div></div></div></td>
       <td class="nowrap"><a href="/@${t.handle}" target="_blank">${t.nickname} @${t.handle}</a></td>
-      <td class="nowrap">${t.source}${t.file_size ? ` · ${fmtBytes(t.file_size)}` : ''}</td>
+      <td class="nowrap">${{ AUDIO: '음원', VIDEO: '영상(변환 전)', YOUTUBE: '유튜브(중단)' }[t.source] || t.source}${t.file_size ? ` · ${fmtBytes(t.file_size)}` : ''}</td>
       <td class="nowrap">${t.is_public ? '공개' : '비공개'}${t.is_hidden ? html` · <span class="badge warn">가림</span><div class="muted">${t.hidden_reason}</div>` : ''}</td>
       <td class="nowrap">${t.like_count} · ${t.play_count}</td>
       <td class="nowrap">${fmtDate(t.created_at)}</td>
@@ -129,6 +130,34 @@ async function tracks(q = '', hidden = false, page = 1) {
   }));
 }
 
+// ---------- 재생 보고(저작권) ----------
+/* 달마다 곡별 재생 수 — 음악저작권 단체에 내는 이용 내역. CSV 는 엑셀에서 바로 열린다(UTF-8 BOM). */
+async function plays(month = '') {
+  const d = await get(`${A}/plays${month ? `?month=${encodeURIComponent(month)}` : ''}`);
+  const s = d.summary;
+  const months = d.months.includes(d.month) ? d.months : [d.month, ...d.months];
+  const card = (n, label) => html`<div class="ad-card"><b>${n.toLocaleString('ko-KR')}</b><span>${label}</span></div>`;
+  mount(main, html`<h1 class="page">재생 보고</h1>
+    <div class="ad-tools"><select class="input" id="pm">${months.map((m) => html`<option value="${m}" ${m === d.month ? 'selected' : ''}>${m.replace('-', '년 ')}월</option>`)}</select>
+      <a class="btn sm primary" href="${A}/plays.csv?month=${d.month}" download>CSV 내려받기</a>
+      <span class="muted small">재생 1회 = 일정 시간 이상 들은 것(같은 사람이 30분 안에 다시 들으면 세지 않음). 곡이 지워져도 그 달 기록은 남습니다.</span></div>
+    <div class="ad-cards" style="margin-bottom:16px">${card(s.tracks, '재생된 곡')}${card(s.plays, '회원 재생')}${card(s.previewPlays, '미리듣기 재생(비로그인)')}
+      ${card(s.coverTracks, '그중 커버곡')}${card(s.coverPlays, '커버곡 재생 합계')}${card(s.coverMissing, '원곡 정보가 빠진 커버')}</div>
+    <div class="ad-table-wrap"><table class="ad"><thead><tr><th>곡 번호</th><th>곡</th><th>구분</th><th>원곡</th><th>작사 · 작곡</th><th>올린 사람</th><th>회원</th><th>미리듣기</th><th>합계</th></tr></thead><tbody>
+    ${d.items.length ? d.items.map((r) => html`<tr>
+      <td>${r.track_id}</td><td><a href="/track/${r.track_id}" target="_blank">${r.title}</a></td>
+      <td class="nowrap">${r.work_type === 'COVER' ? '커버' : '자작곡'}</td>
+      <td>${r.work_type === 'COVER' ? (r.original_title || r.original_artist ? `${r.original_title || '?'} — ${r.original_artist || '?'}` : html`<span class="badge warn">없음</span>`) : ''}</td>
+      <td class="muted">${[r.lyricist && `작사 ${r.lyricist}`, r.composer && `작곡 ${r.composer}`].filter(Boolean).join(' · ')}</td>
+      <td class="nowrap">${r.owner_handle ? html`<a href="/@${r.owner_handle}" target="_blank">@${r.owner_handle}</a>` : ''}</td>
+      <td class="nowrap">${r.plays.toLocaleString('ko-KR')}</td><td class="nowrap">${r.preview_plays.toLocaleString('ko-KR')}</td>
+      <td class="nowrap"><b>${(r.plays + r.preview_plays).toLocaleString('ko-KR')}</b></td></tr>`)
+      : html`<tr><td colspan="9" class="muted" style="text-align:center;padding:30px">이 달에 재생된 곡이 없습니다.</td></tr>`}
+    </tbody></table></div>
+    ${d.items.length >= 100 ? html`<p class="muted small">화면에는 많이 재생된 100곡만 보입니다. 전체는 CSV 로 받으세요.</p>` : ''}`);
+  main.querySelector('#pm').addEventListener('change', (e) => plays(e.target.value));
+}
+
 // ---------- 회원 ----------
 async function members(q = '', status = '', page = 1) {
   const d = await get(`${A}/members?q=${encodeURIComponent(q)}&status=${status}&page=${page}`);
@@ -140,7 +169,8 @@ async function members(q = '', status = '', page = 1) {
       <td>${m.id}</td>
       <td><div class="cell-user">${avatar(m, 32)}<div>${m.handle ? html`<a href="/@${m.handle}" target="_blank">${m.nickname} @${m.handle}</a>` : html`<span class="muted">(추가 정보 전)</span>`}
         ${m.role === 'ADMIN' ? html` <span class="badge mint">관리자</span>` : ''}${m.is_private ? html` <span class="badge lock">비공개</span>` : ''}</div></div></td>
-      <td class="nowrap">${STATUS[m.status]}${m.suspend_reason ? html`<div class="muted">${m.suspend_reason}</div>` : ''}</td>
+      <td class="nowrap">${STATUS[m.status]}${m.suspend_reason ? html`<div class="muted">${m.suspend_reason}</div>` : ''}
+        ${m.strikes ? html`<div><span class="badge ${m.strikes >= d.strikeLimit ? 'warn' : ''}">저작권 가림 ${m.strikes}곡${m.strikes >= d.strikeLimit && m.status !== 'SUSPENDED' ? ' — 정지 검토' : ''}</span></div>` : ''}</td>
       <td class="nowrap">${m.tracks}곡 · ${fmtBytes(m.bytes)}</td>
       <td class="nowrap">${fmtDate(m.activated_at || m.created_at)}</td>
       <td class="nowrap">${fmtDate(m.last_login_at)}</td>
@@ -187,7 +217,7 @@ async function genres() {
   }));
 }
 
-const VIEWS = { stats, reports, tracks, members, genres };
+const VIEWS = { stats, reports, tracks, plays, members, genres };
 async function show(t) {
   tab = t;
   history.replaceState(null, '', `/admin/?t=${t}`);

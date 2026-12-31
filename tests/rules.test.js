@@ -3,9 +3,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { handleProblem, normHandle, nicknameProblem, nicknameKey, cleanNickname, genreIds } from '../src/lib/validate.js';
-import { parseYoutubeId } from '../src/lib/youtube.js';
-import { detectMedia, detectImage } from '../src/lib/filetype.js';
+import { handleProblem, normHandle, nicknameProblem, nicknameKey, cleanNickname, genreIds, workInfo } from '../src/lib/validate.js';
+import { detectMedia, detectImage, analyze, plan } from '../src/lib/filetype.js';
+import { monthStart, parseMonth } from '../src/lib/month.js';
 import { makeSigner } from '../src/lib/sign.js';
 import { memberSql, trackSql, playlistSql, vid } from '../src/lib/visibility.js';
 
@@ -47,34 +47,66 @@ test('장르 1~5개', () => {
   assert.deepEqual(genreIds([1, 2, 3, 4, 5]), [1, 2, 3, 4, 5]);
 });
 
-test('유튜브 주소 → 영상 ID', () => {
-  const id = 'dQw4w9WgXcQ';
-  for (const u of [
-    id, `https://www.youtube.com/watch?v=${id}`, `https://youtube.com/watch?v=${id}&t=10s`, `https://youtu.be/${id}?si=abc`,
-    `https://www.youtube.com/shorts/${id}`, `https://m.youtube.com/watch?v=${id}`, `youtube.com/embed/${id}`, `https://music.youtube.com/watch?v=${id}`,
-    `https://www.youtube.com/live/${id}`,
-  ]) assert.equal(parseYoutubeId(u), id, u);
-  assert.equal(parseYoutubeId('https://example.com/watch?v=dQw4w9WgXcQ'), null);
-  assert.equal(parseYoutubeId('https://youtu.be/short'), null);
-  assert.equal(parseYoutubeId(''), null);
-});
-
 test('파일 형식은 앞 바이트로', () => {
   const pad = (b) => Buffer.concat([b, Buffer.alloc(32)]);
-  assert.deepEqual(detectMedia(pad(Buffer.from('ID3\x04')), 'AUDIO'), { mime: 'audio/mpeg', ext: 'mp3' });
-  assert.deepEqual(detectMedia(pad(Buffer.from([0xff, 0xfb, 0x90, 0x00])), 'AUDIO'), { mime: 'audio/mpeg', ext: 'mp3' });
+  assert.deepEqual(detectMedia(pad(Buffer.from('ID3\x04'))), { kind: 'AUDIO', ext: 'mp3' });
+  assert.deepEqual(detectMedia(pad(Buffer.from([0xff, 0xfb, 0x90, 0x00]))), { kind: 'AUDIO', ext: 'mp3' });
   const ftyp = (brand) => pad(Buffer.concat([Buffer.from([0, 0, 0, 0x20]), Buffer.from('ftyp' + brand)]));
-  assert.deepEqual(detectMedia(ftyp('M4A '), 'AUDIO'), { mime: 'audio/mp4', ext: 'm4a' });
-  assert.deepEqual(detectMedia(ftyp('isom'), 'VIDEO'), { mime: 'video/mp4', ext: 'mp4' });
-  assert.deepEqual(detectMedia(ftyp('qt  '), 'VIDEO'), { mime: 'video/quicktime', ext: 'mov' });
-  assert.equal(detectMedia(ftyp('qt  '), 'AUDIO'), null);
-  assert.deepEqual(detectMedia(pad(Buffer.from('RIFF\0\0\0\0WAVE')), 'AUDIO'), { mime: 'audio/wav', ext: 'wav' });
-  assert.equal(detectMedia(pad(Buffer.from('<html>')), 'AUDIO'), null, 'html 을 mp3 라고 올려도 막는다');
-  assert.equal(detectMedia(pad(Buffer.from('ID3')), 'VIDEO'), null);
+  assert.deepEqual(detectMedia(ftyp('M4A ')), { kind: 'AUDIO', ext: 'm4a' });
+  assert.deepEqual(detectMedia(ftyp('isom')), { kind: 'VIDEO', ext: 'mp4' });
+  assert.deepEqual(detectMedia(ftyp('qt  ')), { kind: 'VIDEO', ext: 'mov' });
+  assert.deepEqual(detectMedia(pad(Buffer.from('RIFF\0\0\0\0WAVE'))), { kind: 'AUDIO', ext: 'wav' });
+  assert.deepEqual(detectMedia(pad(Buffer.from('fLaC'))), { kind: 'AUDIO', ext: 'flac' });
+  assert.deepEqual(detectMedia(pad(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]))), { kind: 'VIDEO', ext: 'webm' });
+  assert.equal(detectMedia(pad(Buffer.from('<html>'))), null, 'html 을 mp3 라고 올려도 막는다');
+  assert.equal(detectMedia(pad(Buffer.from('PK\x03\x04'))), null, 'zip 은 막는다');
+  assert.equal(detectMedia(pad(Buffer.from([0xff, 0xd8, 0xff, 0xe0]))), null, '사진은 음원이 아니다');
   assert.deepEqual(detectImage(pad(Buffer.from([0xff, 0xd8, 0xff, 0xe0]))), { mime: 'image/jpeg', ext: 'jpg' });
   assert.deepEqual(detectImage(pad(Buffer.from([0x89, 0x50, 0x4e, 0x47]))), { mime: 'image/png', ext: 'png' });
   assert.deepEqual(detectImage(pad(Buffer.from('RIFF\0\0\0\0WEBP'))), { mime: 'image/webp', ext: 'webp' });
   assert.equal(detectImage(pad(Buffer.from('<svg'))), null, 'svg 는 받지 않는다(스크립트를 품을 수 있다)');
+});
+
+test('변환 판단 — 영상 · wav 는 mp3 로, mp3 · m4a 는 그대로', () => {
+  const st = (type, codec, extra = {}) => ({ codec_type: type, codec_name: codec, ...extra });
+  const info = (format, ...streams) => ({ format: { format_name: format, duration: '183.4' }, streams });
+  const mp4 = analyze(info('mov,mp4,m4a,3gp,3g2,mj2', st('video', 'h264'), st('audio', 'aac')));
+  assert.equal(mp4.video, true);
+  assert.equal(plan(mp4), 'mp3', '영상은 소리만 뽑아 mp3');
+  assert.equal(plan(analyze(info('wav', st('audio', 'pcm_s16le')))), 'mp3');
+  assert.equal(plan(analyze(info('flac', st('audio', 'flac')))), 'mp3');
+  // 앨범 그림이 든 mp3 는 영상이 아니다
+  const mp3 = analyze(info('mp3', st('audio', 'mp3'), st('video', 'mjpeg', { disposition: { attached_pic: 1 } })));
+  assert.equal(mp3.video, false);
+  assert.equal(mp3.picture, true);
+  assert.equal(plan(mp3), 'keep-mp3');
+  assert.equal(plan(analyze(info('mov,mp4,m4a,3gp,3g2,mj2', st('audio', 'aac')))), 'keep-m4a');
+  assert.equal(plan(analyze(info('mov,mp4,m4a,3gp,3g2,mj2', st('audio', 'alac')))), 'mp3', '무손실 m4a 는 mp3 로');
+  assert.equal(analyze(info('mov,mp4', st('video', 'h264'))).audio, null, '소리 없는 영상');
+  assert.equal(Math.round(mp4.durationSec), 183);
+});
+
+test('저작권 정보 — 커버는 원곡 제목 · 가수가 꼭', () => {
+  assert.deepEqual(workInfo({ workType: 'original', originalTitle: '남는 값' }),
+    { work_type: 'ORIGINAL', original_title: null, original_artist: null, lyricist: null, composer: null });
+  assert.deepEqual(workInfo({ workType: 'COVER', originalTitle: ' 밤편지 ', originalArtist: '아이유', composer: '제휘' }),
+    { work_type: 'COVER', original_title: '밤편지', original_artist: '아이유', lyricist: null, composer: '제휘' });
+  assert.throws(() => workInfo({ workType: 'COVER', originalArtist: '아이유' }), /원곡 제목/);
+  assert.throws(() => workInfo({ workType: 'COVER', originalTitle: '밤편지' }), /원곡 가수/);
+  assert.throws(() => workInfo({}), /자작곡인지 커버곡인지/);
+  // 수정: 보내지 않은 칸은 지금 값으로
+  const cur = { work_type: 'COVER', original_title: '밤편지', original_artist: '아이유', lyricist: '아이유', composer: null };
+  assert.equal(workInfo({ composer: '제휘' }, cur).lyricist, '아이유');
+  assert.throws(() => workInfo({ workType: 'COVER' }, { work_type: 'ORIGINAL' }), /원곡 제목/, '자작곡 → 커버로 바꿀 때 원곡을 빠뜨리면 막는다');
+});
+
+test('재생 통계의 달은 한국 시각', () => {
+  // 한국 1월 1일 00:30 = UTC 12월 31일 15:30
+  assert.equal(monthStart(new Date('2026-12-31T15:30:00Z')), '2027-01-01');
+  assert.equal(monthStart(new Date('2026-12-31T14:59:00Z')), '2026-12-01');
+  assert.equal(parseMonth('2026-12'), '2026-12-01');
+  assert.equal(parseMonth('2026-13'), null);
+  assert.equal(parseMonth("2026-12' OR 1=1"), null);
 });
 
 test('서명 토큰 — 위조 · 종류 · 만료', () => {

@@ -16,19 +16,26 @@ export function notFound(view, msg = '찾을 수 없는 페이지입니다.') {
 }
 
 // ---------- 홈 ----------
+const FEW = 5;
 export async function home(view) {
   document.title = 'STAGE-ME — 내가 부른 노래로 만드는 나만의 음악앱';
   let genre = Number(new URLSearchParams(location.search).get('genre')) || 0;
   mount(view, html`
     <div id="install-banner"></div>
-    ${!state.me ? html`<section class="welcome">
-      <h1>내가 부른 노래로<br>나만의 음악앱을 만드세요</h1>
-      <p>직접 부른 커버곡을 유튜브 링크나 파일로 올리고, 멜론처럼 플레이리스트로 모아 들으세요.</p>
-      <a class="btn kakao lg" href="/login">카카오로 3초 만에 시작하기</a></section>` : ''}
-    <div class="chips scroll" id="genres" style="margin-top:14px"></div>
-    <section class="section"><div class="section-head"><h2>인기 곡</h2></div><div id="popular">${loading()}</div></section>
-    <section class="section"><div class="section-head"><h2>새로 올라온 노래</h2></div><div id="latest"></div></section>
-    <section class="section"><div class="section-head"><h2>새 뮤지션</h2></div><div id="creators"></div></section>`);
+    <div class="home" id="home">
+      <div class="home-col">
+        <div id="feature"></div>
+        <div id="cta"></div>
+        <div class="chips scroll" id="genres"></div>
+        <section class="section" id="sec-latest"><div class="section-head"><h2>최신 음악</h2></div><div id="latest"></div></section>
+      </div>
+      <div class="home-col">
+        <section class="section" id="sec-chart"><div class="section-head"><h2>인기 차트</h2><button class="pill" id="chart-play">${ic('play')}전체 듣기</button></div><div class="chart" id="popular">${loading()}</div></section>
+        <section class="section" id="sec-people"><div class="section-head"><h2>새 뮤지션</h2></div><div id="creators"></div></section>
+      </div>
+    </div>`);
+  let chart = [];
+  $(view, '#chart-play').onclick = () => player.playList(chart, 0);
 
   // 휴대폰에서 한 번 보이는 "앱으로 듣기" 설치 띠
   installBanner($(view, '#install-banner'));
@@ -44,12 +51,39 @@ export async function home(view) {
     load();
   });
 
+  // 맨 위 큰 자리 — 지금 1위 곡(없으면 가장 새 곡)
+  function paintFeature(d) {
+    const el = $(view, '#feature');
+    const t = d.popular[0] || d.latest[0];
+    if (!t) { mount(el, ''); return; }
+    mount(el, html`<section class="feature">
+      ${cover(t.coverUrl, null, 'bg', t.id)}
+      <div class="in"><div class="txt"><div class="k">${d.popular[0] ? '지금 인기 있는 노래' : '새로 올라온 노래'}</div>
+        <h1><a href="/track/${t.id}">${t.title}</a></h1>
+        <div class="s"><a href="/@${t.owner.handle}">${t.owner.nickname}</a>${t.workType === 'ORIGINAL' ? ' · 자작곡' : t.originalArtist ? ` · 원곡 ${t.originalArtist}` : ''}</div></div>
+      <button class="play-fab" aria-label="${t.title} 재생">${ic('play')}</button></div></section>`);
+    $(el, '.play-fab').onclick = () => (d.popular[0] ? player.playList(chart, 0) : player.playList(d.latest, 0));
+  }
+  function paintCta(few) {
+    mount($(view, '#cta'), state.me && !few ? '' : html`<section class="cta"><div><b>${state.me ? '내 노래도 올려 볼까요?' : '내가 부른 노래로 만드는 나만의 음악앱'}</b>
+      <span>${state.me ? '음원이나 영상 파일이면 됩니다.' : '직접 부른 노래를 올리고 플레이리스트로 들으세요.'}</span></div>
+      ${state.me ? html`<a class="btn primary" href="/upload">곡 올리기</a>` : html`<a class="btn kakao" href="/login" aria-label="카카오로 시작하기">${ic('kakao')}시작하기</a>`}</section>`);
+  }
+
   async function load() {
     let d;
     try { d = await get(`/api/home${genre ? `?genre=${genre}` : ''}`); } catch (err) { mount($(view, '#popular'), html`<div class="empty">${err.message}</div>`); return; }
     if (!view.isConnected) return;
-    trackList($(view, '#popular'), d.popular.slice(0, 10), { numbered: true, showPlays: true, emptyText: '아직 인기 곡이 없습니다. 첫 곡을 올려 보세요!' });
-    trackCards($(view, '#latest'), d.latest);
+    chart = d.popular.slice(0, 10);
+    // 곡이 몇 개 없을 때는 순위 · 장르가 허전하다 — 큰 표지와 목록만 보인다.
+    const few = !genre && d.latest.length < FEW;
+    $(view, '#home').classList.toggle('few', few);
+    paintFeature(d);
+    paintCta(few);
+    $(view, '#chart-play').hidden = !chart.length;
+    trackList($(view, '#popular'), chart, { numbered: true, showPlays: true, emptyText: '아직 인기 곡이 없습니다. 첫 곡을 올려 보세요!' });
+    if (few) trackList($(view, '#latest'), d.latest, { emptyText: '아직 올라온 곡이 없습니다. 첫 곡을 올려 보세요!' });
+    else trackCards($(view, '#latest'), d.latest);
     mount($(view, '#creators'), d.creators.length ? html`<div class="grid row-scroll">${d.creators.map(personCard)}</div>` : html`<div class="empty">아직 뮤지션이 없습니다.</div>`);
   }
   load();
@@ -127,7 +161,7 @@ export async function profile(view, handle) {
       </div>
     </section>
     <div class="actions">
-      <button class="play-fab" id="pf-play" aria-label="전체 재생">${ic('play')}</button>
+      <button class="btn primary play-btn" id="pf-play">${ic('play')}전체 듣기</button>
       <button class="icon-btn" id="pf-shuffle" aria-label="셔플 재생">${ic('shuffle')}</button>
       ${d.isMe ? html`<a class="btn ghost" href="/settings">${ic('edit')}프로필 편집</a><a class="btn ghost" href="/upload">${ic('upload')}곡 올리기</a>`
         : html`<button class="btn ${d.following ? 'ghost' : 'primary'}" id="pf-follow">${d.following ? '팔로잉' : '팔로우'}</button>`}
@@ -188,7 +222,7 @@ export async function playlist(view, id) {
 
   mount(view, html`
     <section class="hero">
-      <div style="position:relative">${cover(p.coverUrl, null, 'art')}</div>
+      ${cover(p.coverUrl, null, 'art', p.id, p.title)}
       <div class="info">
         <div class="kind">플레이리스트 ${!p.isPublic ? html`<span class="badge lock">${ic('lock')}비공개</span>` : ''}</div>
         <h1>${p.title}</h1>
@@ -196,17 +230,16 @@ export async function playlist(view, id) {
         ${p.description ? html`<p class="bio">${p.description}</p>` : ''}
       </div>
     </section>
-    <div class="actions">
-      <button class="play-fab" id="pl-play" aria-label="재생">${ic('play')}</button>
-      <button class="icon-btn" id="pl-shuffle" aria-label="셔플 재생">${ic('shuffle')}</button>
-      <button class="icon-btn" id="pl-share" aria-label="공유">${ic('share')}</button>
-      ${p.isOwner ? html`
-        <button class="btn ghost sm" id="pl-edit">${ic('edit')}수정</button>
-        <button class="btn ghost sm" id="pl-cover">${ic('image')}표지</button>
-        <button class="btn ghost sm" id="pl-order">${ic('queue')}순서 바꾸기</button>
-        <a class="btn ghost sm" href="/upload?playlist=${p.id}">${ic('upload')}곡 추가하기</a>
-        <button class="btn danger sm" id="pl-delete">${ic('trash')}삭제</button>`
-        : html`<button class="icon-btn" id="pl-report" aria-label="신고">${ic('flag')}</button>`}
+    <div class="pl-bar">
+      <div class="acts">
+        ${p.isOwner ? html`<a class="act" href="/upload?playlist=${p.id}">${ic('plus')}곡 추가하기</a>` : ''}
+        <button class="act" id="pl-share">${ic('share')}공유</button>
+        ${p.isOwner ? html`<button class="act" id="pl-more">${ic('more')}더보기</button>` : html`<button class="act" id="pl-report">${ic('flag')}신고</button>`}
+      </div>
+      <div class="plays">
+        <button class="btn primary" id="pl-play">${ic('play')}전체 듣기</button>
+        <button class="btn ghost" id="pl-shuffle">${ic('shuffle')}셔플</button>
+      </div>
     </div>
     ${p.isOwner && !p.isPublic ? html`<div class="box small muted" style="margin-bottom:12px">비공개 플레이리스트입니다. 나만 볼 수 있고 검색 · 프로필에 나오지 않습니다.</div>` : ''}
     <div id="pl-tracks"></div>`);
@@ -221,7 +254,7 @@ export async function playlist(view, id) {
     }
     mount(listEl, html`<div class="box small" style="margin-bottom:10px">화살표로 순서를 바꾼 뒤 <b>순서 저장</b>을 누르세요.</div>
       <div class="tracks">${rows.map((t, i) => html`<div class="track ${t.unavailable ? 'off' : ''}" data-i="${i}">
-        <span class="no">${i + 1}</span>${cover(t.coverUrl, 48)}
+        <span class="no">${i + 1}</span>${cover(t.coverUrl, 48, '', t.id, t.title)}
         <div class="meta"><div class="t">${t.unavailable ? '재생할 수 없는 곡' : t.title}</div><div class="s">${t.owner?.nickname || ''}</div></div>
         <div class="right"><button class="icon-btn" data-mv="-1" aria-label="위로">${ic('up')}</button><button class="icon-btn" data-mv="1" aria-label="아래로">${ic('down')}</button></div></div>`)}</div>
       <div class="actions" style="margin-top:14px"><button class="btn primary" id="ord-save">순서 저장</button><button class="btn ghost" id="ord-cancel">취소</button></div>`);
@@ -244,9 +277,9 @@ export async function playlist(view, id) {
   $(view, '#pl-share').onclick = () => share(`/playlist/${p.id}`, p.title);
   $(view, '#pl-report')?.addEventListener('click', () => (isMember() ? report('PLAYLIST', p.id, p.title) : askLogin('신고는 로그인하면 할 수 있어요.')));
   if (p.isOwner) {
-    $(view, '#pl-edit').onclick = async () => { if (await editPlaylist(p)) reload(); };
-    $(view, '#pl-order').onclick = () => { ordering = true; paintList(); };
-    $(view, '#pl-cover').onclick = () => sheet(html`
+    const edit = async () => { if (await editPlaylist(p)) reload(); };
+    const order = () => { ordering = true; paintList(); listEl.scrollIntoView({ block: 'start' }); };
+    const pickCover = () => sheet(html`
       <div class="head"><div><div class="t">플레이리스트 표지</div></div></div>
       <button class="item" data-act="pick">${ic('image')}<span>사진 고르기</span></button>
       ${p.hasOwnCover ? html`<button class="item danger" data-act="remove">${ic('trash')}<span>표지 지우기(첫 곡 표지 사용)</span></button>` : ''}`,
@@ -266,9 +299,21 @@ export async function playlist(view, id) {
         try { await del(`/api/playlists/${p.id}/cover`); reload(); } catch (err) { showError(err); }
       });
     });
-    $(view, '#pl-delete').onclick = async () => {
+    const remove = async () => {
       if (!(await window.dlg.confirm(`'${p.title}' 플레이리스트를 삭제할까요?\n담긴 곡은 지워지지 않습니다.`, '플레이리스트 삭제', { danger: true, okLabel: '삭제' }))) return;
       try { await del(`/api/playlists/${p.id}`); state.myPlaylists = null; window.dispatchEvent(new Event('sm:playlists')); toast('삭제했습니다.'); go('/library'); } catch (err) { showError(err); }
+    };
+    // 자주 쓰지 않는 것은 ⋯ 메뉴로 — 화면에는 재생 · 셔플 · 공유 · 곡 추가만 둔다.
+    const acts = { edit, cover: pickCover, order, remove };
+    $(view, '#pl-more').onclick = async () => {
+      const act = await sheet(html`
+        <div class="head">${cover(p.coverUrl, 48, '', p.id, p.title)}<div><div class="t">${p.title}</div><div class="s">${p.tracks.length}곡</div></div></div>
+        <button class="item" data-act="edit">${ic('edit')}<span>이름 · 설명 · 공개 수정</span></button>
+        <button class="item" data-act="cover">${ic('image')}<span>표지 바꾸기</span></button>
+        <button class="item" data-act="order">${ic('queue')}<span>순서 바꾸기</span></button>
+        <button class="item danger" data-act="remove">${ic('trash')}<span>플레이리스트 삭제</span></button>`,
+      (box, close) => box.querySelectorAll('.item').forEach((b) => b.addEventListener('click', () => close(b.dataset.act))));
+      acts[act]?.();
     };
   }
 }
@@ -285,21 +330,22 @@ export async function track(view, id) {
   const genre = state.genres.find((g) => g.id === t.genreId);
   mount(view, html`
     <section class="hero">
-      ${cover(t.coverUrl, null, 'art')}
+      ${cover(t.coverUrl, null, 'art', t.id, t.title)}
       <div class="info">
-        <div class="kind">${t.source === 'YOUTUBE' ? 'YouTube' : t.source === 'VIDEO' ? '영상' : '음원'} ${!t.isPublic ? html`<span class="badge lock">${ic('lock')}비공개</span>` : ''}</div>
+        <div class="kind">${t.workType === 'ORIGINAL' ? '자작곡' : '커버곡'} ${!t.isPublic ? html`<span class="badge lock">${ic('lock')}비공개</span>` : ''}</div>
         <h1>${t.title}</h1>
         <div class="line"><a class="owner" href="/@${t.owner.handle}">${avatar(t.owner, 24)}${t.owner.nickname}</a>
-          ${t.originalArtist ? html`<span class="dot"></span><span>원곡 ${t.originalArtist}</span>` : ''}
+          ${t.workType !== 'ORIGINAL' && t.originalArtist ? html`<span class="dot"></span><span>원곡 ${t.originalTitle ? `${t.originalTitle} — ` : ''}${t.originalArtist}</span>` : ''}
           ${genre ? html`<span class="dot"></span><span>${genre.name}</span>` : ''}
           ${t.durationSec ? html`<span class="dot"></span><span>${fmtTime(t.durationSec)}</span>` : ''}
           <span class="dot"></span><span>${fmtDate(t.createdAt)}</span></div>
         <div class="line" style="margin-top:6px"><span>재생 ${fmtNum(t.playCount)}회</span><span class="dot"></span><span id="tr-likes">좋아요 ${fmtNum(t.likeCount)}</span></div>
+        ${t.workType !== 'ORIGINAL' && (t.lyricist || t.composer) ? html`<div class="line small" style="margin-top:6px">${t.lyricist ? html`<span>작사 ${t.lyricist}</span>` : ''}${t.lyricist && t.composer ? html`<span class="dot"></span>` : ''}${t.composer ? html`<span>작곡 ${t.composer}</span>` : ''}</div>` : ''}
         ${t.description ? html`<p class="bio">${t.description}</p>` : ''}
       </div>
     </section>
     <div class="actions">
-      <button class="play-fab" id="tr-play" aria-label="재생">${ic('play')}</button>
+      <button class="btn primary play-btn" id="tr-play">${ic('play')}듣기</button>
       <button class="icon-btn ${t.liked ? 'liked' : ''}" id="tr-like" data-act="like" aria-label="좋아요">${ic(t.liked ? 'heartFill' : 'heart')}</button>
       <button class="btn ghost sm" id="tr-add">${ic('plus')}플레이리스트에 담기</button>
       <button class="icon-btn" id="tr-share" aria-label="공유">${ic('share')}</button>
@@ -345,7 +391,7 @@ export async function library(view, tabName) {
       } else if (tab === 'tracks') {
         const d = await get('/api/me/tracks');
         const pct = Math.min(100, (d.storage.usedBytes / d.storage.quotaBytes) * 100);
-        mount(body, html`<div class="box storage" style="margin-bottom:14px"><div>저장 공간 <b>${(d.storage.usedBytes / 1048576).toFixed(0)}MB</b> / ${(d.storage.quotaBytes / 1048576).toFixed(0)}MB <span class="muted">(유튜브 곡은 공간을 쓰지 않습니다)</span></div><div class="progress"><i style="width:${pct}%"></i></div></div><div id="lb-tracks"></div>`);
+        mount(body, html`<div class="box storage" style="margin-bottom:14px"><div>저장 공간 <b>${(d.storage.usedBytes / 1048576).toFixed(0)}MB</b> / ${(d.storage.quotaBytes / 1048576).toFixed(0)}MB <span class="muted">(영상을 올려도 음원 크기만 씁니다)</span></div><div class="progress"><i style="width:${pct}%"></i></div></div><div id="lb-tracks"></div>`);
         trackList($(body, '#lb-tracks'), d.tracks, { showPlays: true, emptyText: '아직 올린 곡이 없습니다.', onChange: paint });
         const hidden = d.tracks.filter((t) => t.isHidden);
         if (hidden.length) {

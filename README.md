@@ -3,7 +3,7 @@
 내가 부른 노래로 만드는 나만의 음악앱 — https://stage-me.app
 
 카카오로 로그인하고 계정명 · 닉네임 · 장르를 정하면 `stage-me.app/@계정명` 이 나만의 음악앱이 됩니다.
-직접 부른 노래를 유튜브 링크나 파일(음원 · 영상)로 올리고, 멜론처럼 플레이리스트를 여러 개 만들어 들을 수 있습니다.
+직접 부른 노래를 파일로 올리고(영상을 올리면 음원으로 바꿔 저장), 멜론처럼 플레이리스트를 여러 개 만들어 들을 수 있습니다.
 
 - 설계 · 규칙: [docs/design.md](docs/design.md)
 - 서버 Nginx 견본: [docs/nginx.stage-me.conf](docs/nginx.stage-me.conf)
@@ -17,6 +17,8 @@ stage-q 와 같습니다 — Node.js 20+(ESM) · Express 4 · MySQL 8 (`mysql2`,
 
 ```bash
 npm install
+# ffmpeg 도 필요합니다(올린 영상 · wav 를 mp3 로 바꿉니다). 도커 이미지에는 들어 있습니다.
+#   Windows: winget install Gyan.FFmpeg   macOS: brew install ffmpeg   Ubuntu: apt install ffmpeg
 
 # 1) DB
 mysql -u root -p -e "CREATE DATABASE stageme DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
@@ -73,7 +75,7 @@ src/            서버(외부 노출 없음)
   server.js     진입점 — 포트 · 종료 신호 · 기동 로그
   app.js        미들웨어 · 라우터 조립 · 보안 머리글
   routes/       auth · me · tracks · playlists · public · admin · pages(SPA · OG)
-  lib/          config · db · auth · visibility(공개 판정) · files · youtube · kakao …
+  lib/          config · db · auth · visibility(공개 판정) · files · media/convert(ffmpeg 변환) · kakao …
 public/         정적 화면
   index.html    SPA 틀(GET / 와 화면 주소)
   js/           app · views · forms · components · player · core · dialog

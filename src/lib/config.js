@@ -110,11 +110,28 @@ kakao.easyEnabled = kakao.enabled && !!kakao.jsKey;
 
 const MB = 1024 * 1024;
 const upload = {
-  audioMax: intEnv('UPLOAD_AUDIO_MB', 30, 1, 2048) * MB,
-  videoMax: intEnv('UPLOAD_VIDEO_MB', 300, 1, 4096) * MB,
+  // 음원이든 영상이든 한도 하나 — 영상은 소리만 남기고 버리므로 저장 공간은 음원 크기만 쓴다.
+  // 예전 이름(UPLOAD_VIDEO_MB)도 읽는다.
+  mediaMax: intEnv(process.env.UPLOAD_MEDIA_MB !== undefined ? 'UPLOAD_MEDIA_MB' : 'UPLOAD_VIDEO_MB', 300, 1, 4096) * MB,
   imageMax: 3 * MB,
   quota: intEnv('STORAGE_QUOTA_MB', 2048, 10, 1024 * 1024) * MB,
 };
+
+// 변환(ffmpeg) — 영상 · wav · flac 등을 mp3 로. 도커 이미지에는 ffmpeg 가 들어 있다(Dockerfile).
+const media = {
+  ffmpeg: process.env.FFMPEG_PATH || 'ffmpeg',
+  ffprobe: process.env.FFPROBE_PATH || 'ffprobe',
+  bitrate: `${intEnv('CONVERT_BITRATE_K', 192, 64, 320)}k`,
+  // 한 번에 몇 개씩 바꿀지 — CPU 를 많이 쓴다. 작은 서버는 1.
+  concurrency: intEnv('CONVERT_CONCURRENCY', 1, 1, 8),
+  maxSec: intEnv('MAX_TRACK_MINUTES', 30, 1, 600) * 60,
+};
+
+// 운영자 알림(디스코드 웹훅) — 비우면 알림 없이 돈다.
+const reportWebhook = (process.env.REPORT_WEBHOOK_URL || '').trim();
+// 로컬 시험용으로 http://localhost 만 허용한다
+if (reportWebhook && !/^https:\/\/\S+$|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(reportWebhook)) fail('REPORT_WEBHOOK_URL 은 https:// 로 시작하는 주소여야 합니다.', '디스코드 채널 설정 → 연동 → 웹후크 에서 주소를 복사해 넣으세요.');
+const notify = { reportWebhook };
 
 const config = {
   ROOT,
@@ -134,6 +151,8 @@ const config = {
   db,
   kakao,
   upload,
+  media,
+  notify,
 };
 
 export default config;
