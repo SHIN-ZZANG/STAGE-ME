@@ -99,8 +99,10 @@ export async function search(view) {
   let q = params.get('q') || '';
   let type = params.get('type') || 'all';
   document.title = q ? `${q} — 검색 | STAGE-ME` : '검색 — STAGE-ME';
+  // 휴대폰은 검색 칸에 커서를 두면 키보드가 바로 올라와 화면을 가린다 — 마우스를 쓰는 기기에서만 커서를 둔다.
+  const typing = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
   mount(view, html`
-    <form class="searchbox" id="s-form" style="width:100%;max-width:none;margin:8px 0 6px" role="search">${ic('search')}<input type="search" name="q" value="${q}" placeholder="닉네임 · 계정명 · 플레이리스트 · 곡" autocomplete="off" autofocus></form>
+    <form class="searchbox" id="s-form" style="width:100%;max-width:none;margin:8px 0 6px" role="search">${ic('search')}<input type="search" name="q" value="${q}" placeholder="닉네임 · 계정명 · 플레이리스트 · 곡" autocomplete="off" ${typing ? 'autofocus' : ''}></form>
     <div class="tabbar" id="s-tabs">${[['all', '전체'], ['people', '사람'], ['playlists', '플레이리스트'], ['tracks', '곡']].map(([k, n]) => html`<button data-t="${k}" class="${type === k ? 'on' : ''}">${n}</button>`)}</div>
     <div id="s-out"></div>`);
   const out = $(view, '#s-out');
