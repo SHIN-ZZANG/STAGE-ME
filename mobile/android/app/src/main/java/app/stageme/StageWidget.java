@@ -67,8 +67,19 @@ public class StageWidget extends AppWidgetProvider {
 
     /** 홈 화면에 위젯이 하나라도 있는지 — 없으면 재생 서비스가 몇 초마다 고칠 필요가 없다. */
     static boolean hasAny(Context ctx) {
-        int[] ids = AppWidgetManager.getInstance(ctx).getAppWidgetIds(new ComponentName(ctx, StageWidget.class));
-        return ids != null && ids.length > 0;
+        return allIds(ctx, AppWidgetManager.getInstance(ctx)).length > 0;
+    }
+
+    /** 두 위젯(기본 4 × 2 StageWidget · 작은 4 × 1 StageWidgetSmall)에 놓인 것 모두. 그리는 모양은 같고 기본 크기만 다르다. */
+    private static int[] allIds(Context ctx, AppWidgetManager mgr) {
+        int[] a = mgr.getAppWidgetIds(new ComponentName(ctx, StageWidget.class));
+        int[] b = mgr.getAppWidgetIds(new ComponentName(ctx, StageWidgetSmall.class));
+        if (a == null) a = new int[0];
+        if (b == null) b = new int[0];
+        int[] all = new int[a.length + b.length];
+        System.arraycopy(a, 0, all, 0, a.length);
+        System.arraycopy(b, 0, all, a.length, b.length);
+        return all;
     }
 
     /** 재생 서비스가 부른다. player 가 null 이면 마지막 모습에서 재생 표시만 끈다. */
@@ -105,8 +116,8 @@ public class StageWidget extends AppWidgetProvider {
 
     private static void push(Context ctx) {
         AppWidgetManager mgr = AppWidgetManager.getInstance(ctx);
-        int[] ids = mgr.getAppWidgetIds(new ComponentName(ctx, StageWidget.class));
-        if (ids == null || ids.length == 0) return;
+        int[] ids = allIds(ctx, mgr);
+        if (ids.length == 0) return;
         SharedPreferences p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         String url = p.getString("cover", "");
         boolean ready = !url.isEmpty() && url.equals(coverUrl) && cover != null;

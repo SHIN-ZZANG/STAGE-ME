@@ -15,7 +15,7 @@
 | `android/app/src/main/java/app/stageme/PlaybackService.java` | 재생 서비스. 곡 주소는 재생 직전에 `/api/tracks/:id/play` 로 받는다(로그인 쿠키는 웹뷰 것을 그대로). 비로그인 미리듣기 멈춤 · 재생 수(월별 저작권 보고) · 이어 듣기 저장 |
 | `StagePlayerPlugin.java` | 웹 ↔ 재생 서비스 다리(`setQueue` · `play` · `pause` · `next` · `prev` · `seek` · `skipTo` · `setRepeat` · `add` · `remove` · `stop` · `getState` · 이벤트 `state`). 카카오톡 앱으로 가는 `intent://` 주소도 연다 |
 | `StageApi.java` | 서버 호출(재생 주소 · 재생 수). 서버 주소 `https://stage-me.app` |
-| `StageWidget.java` · `WidgetActionReceiver.java` · `res/layout/widget_large.xml`(4 × 2) · `widget_small.xml`(4 × 1) | 홈 화면 위젯 — 놓인 크기에 따라 모양을 고른다(안드로이드 12+ 는 런처가, 11 이하는 높이로). 진행 막대는 재생 중 · 화면 켜짐일 때만 5초마다 고치고, 경과 시간은 Chronometer 가 스스로 센다. 목록 버튼은 앱을 열며 `openQueue` 를 보내고(웹이 아직 안 들으면 남겨 둔다) `player.js` 가 크게 보기를 목록 보기로 연다 |
+| `StageWidget.java` · `StageWidgetSmall.java` · `WidgetActionReceiver.java` · `res/layout/widget_large.xml`(4 × 2) · `widget_small.xml`(4 × 1) | 홈 화면 위젯 — 위젯 목록에 두 개(기본 4 × 2 `widget_info.xml` · 작게 4 × 1 `widget_info_small.xml`)로 보이고, 그리기는 `StageWidget` 이 둘을 함께 한다. 놓인 크기에 따라 모양을 고른다(안드로이드 12+ 는 런처가, 11 이하는 높이로). 진행 막대는 재생 중 · 화면 켜짐일 때만 5초마다 고치고, 경과 시간은 Chronometer 가 스스로 센다. 목록 버튼은 앱을 열며 `openQueue` 를 보내고(웹이 아직 안 들으면 남겨 둔다) `player.js` 가 크게 보기를 목록 보기로 연다 |
 
 웹 쪽은 `public/js/player.js` 의 `NATIVE` 부분 — 앱 안이면 `<audio>` 대신 이 플러그인으로 조종만 한다. 앱이 아니면 지금처럼 `<audio>`.
 
