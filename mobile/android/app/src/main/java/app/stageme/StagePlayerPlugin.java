@@ -2,6 +2,7 @@ package app.stageme;
 
 import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.net.Uri;
@@ -269,6 +270,31 @@ public class StagePlayerPlugin extends Plugin {
         } catch (Exception e) {
             call.reject("앱 정보를 읽지 못했습니다: " + e.getMessage());
         }
+    }
+
+    /**
+     * 잠금화면 플레이어 설정(v1.0.3 부터) — { enabled? } 를 주면 바꾼다. 답: { enabled, allowed, status? }.
+     * 켜는데 "다른 앱 위에 표시"가 꺼져 있으면 그 설정 화면을 열고 status "permission" — 허용하고 돌아오면 웹이 다시 묻는다.
+     */
+    @PluginMethod
+    public void lockScreen(PluginCall call) {
+        Context ctx = getContext();
+        JSObject o = new JSObject();
+        if (call.getData().has("enabled")) {
+            boolean on = Boolean.TRUE.equals(call.getBoolean("enabled", false));
+            ctx.getSharedPreferences(LockActivity.PREFS, Context.MODE_PRIVATE).edit().putBoolean(LockActivity.KEY_ON, on).apply();
+            if (on && !LockActivity.allowed(ctx)) {
+                try {
+                    getActivity().startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + ctx.getPackageName())));
+                    o.put("status", "permission");
+                } catch (ActivityNotFoundException e) {
+                    Log.w(TAG, "다른 앱 위에 표시 설정을 열지 못했습니다: " + e.getMessage());
+                }
+            }
+        }
+        o.put("enabled", LockActivity.enabled(ctx));
+        o.put("allowed", LockActivity.allowed(ctx));
+        call.resolve(o);
     }
 
     /**

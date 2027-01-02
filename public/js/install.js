@@ -145,6 +145,15 @@ export function appVersion() {
 }
 
 /** 설정 화면의 [업데이트] — "나중에"를 눌렀어도 연다. */
+/** 잠금화면 플레이어(앱 v1.0.3 · versionCode 4 부터) — { enabled } 를 주면 바꾼다. 답 { enabled, allowed, status? }. */
+export const LOCK_MIN_CODE = 4;
+export function lockScreen(opts) {
+  return Promise.race([
+    nativeCall('lockScreen', opts),
+    new Promise((_, reject) => { setTimeout(() => reject(new Error('앱이 답하지 않습니다.')), 3000); }),
+  ]);
+}
+
 export function openUpdate(v) {
   if (!opened && v?.newer) showUpdate(v.info, v.mine);
 }

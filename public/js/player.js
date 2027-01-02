@@ -541,6 +541,7 @@ function npPaintLike() {
 function npPaintState() {
   if (!np) return;
   mount(npEl('np-play'), ic(S.playing ? 'pause' : 'play'));
+  np.querySelector('.np')?.classList.toggle('playing', !!S.playing); // 레코드판이 돈다
   npEl('np-play').setAttribute('aria-label', S.playing ? '일시정지' : '재생');
   npEl('np-shuffle').classList.toggle('on', S.shuffle);
   npEl('np-repeat').classList.toggle('on', S.repeat !== 'off');

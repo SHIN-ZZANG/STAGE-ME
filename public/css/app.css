@@ -26,6 +26,8 @@
   --photo-btn: rgba(0, 0, 0, .6);
   --thumb: #16181c;
   --shadow: rgba(20, 24, 30, .12);
+  --vinyl: #141416;            /* 크게 보기 레코드판(두 테마 같음) */
+  --vinyl-groove: rgba(255, 255, 255, .05);
   --backdrop: rgba(20, 24, 30, .45);
   --mint: #74D8C8;
   --mint-2: #8fe5d7;
@@ -558,8 +560,17 @@ body.np-open { overflow: hidden; }
 .np-list-btn { visibility: hidden; }
 .np-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 420px); gap: 40px; padding: 8px 40px 32px; }
 .np-main { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 0; gap: 18px; }
-.np-art { width: min(52vh, 460px, 100%); aspect-ratio: 1; border-radius: 18px; overflow: hidden; background: var(--surface-2); box-shadow: 0 24px 60px var(--shadow); flex: none; }
-.np-art .thumb { width: 100%; height: 100%; border-radius: 0; }
+/* 표지는 레코드판 — 검은 판 위에 동그란 표지, 가운데 구멍. 재생 중에만 시계 방향으로 천천히 돈다(.np.playing).
+   멈추면 그 각도에 선다(animation-play-state). 홈 무늬 · 구멍은 둥글어서 판째 돌려도 된다. */
+.np-art { position: relative; width: min(52vh, 460px, 100%); aspect-ratio: 1; border-radius: 50%; overflow: hidden; flex: none; padding: 4.5%;
+  background: repeating-radial-gradient(circle, var(--vinyl) 0 3px, var(--vinyl-groove) 3px 4px, var(--vinyl) 4px 6px), var(--vinyl);
+  box-shadow: 0 24px 60px var(--shadow); animation: np-spin 24s linear infinite; animation-play-state: paused; }
+.np.playing .np-art { animation-play-state: running; }
+.np-art .thumb { width: 100%; height: 100%; border-radius: 50%; }
+.np-art::after { content: ''; position: absolute; left: 50%; top: 50%; width: 7%; height: 7%; transform: translate(-50%, -50%); border-radius: 50%;
+  background: var(--bg); box-shadow: 0 0 0 5px color-mix(in srgb, var(--vinyl) 55%, transparent); }
+@keyframes np-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .np-art { animation: none; } }
 .np-info { width: min(460px, 100%); display: flex; align-items: center; gap: 4px; }
 .np-info .txt { flex: 1; min-width: 0; }
 .np-title { font-size: 22px; font-weight: 800; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -655,3 +666,6 @@ body.np-open { overflow: hidden; }
 .app-ver { display: flex; align-items: center; gap: 12px; }
 .app-ver .grow { flex: 1; min-width: 0; }
 .app-ver .btn { flex: none; }
+.lock-set { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+.lock-need { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); }
+.lock-need span { flex: 1; min-width: 0; }

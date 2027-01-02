@@ -1,8 +1,10 @@
 package app.stageme;
 
 import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Bundle;
@@ -13,6 +15,7 @@ import android.util.Log;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.content.ContextCompat;
 import androidx.media3.common.AudioAttributes;
 import androidx.media3.common.C;
 import androidx.media3.common.MediaItem;
@@ -138,7 +141,16 @@ public class PlaybackService extends MediaSessionService {
                 .build();
         restore();
         main.post(ticker);
+        // 잠금화면 플레이어 — 재생 중에 화면이 꺼지면 띄운다(설정에서 켠 사람만, LockActivity)
+        ContextCompat.registerReceiver(this, screenOff, new IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED);
     }
+
+    private final BroadcastReceiver screenOff = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context c, Intent i) {
+            LockActivity.showIfWanted(PlaybackService.this, player);
+        }
+    };
 
     @Nullable
     @Override
@@ -158,6 +170,7 @@ public class PlaybackService extends MediaSessionService {
     @Override
     public void onDestroy() {
         main.removeCallbacksAndMessages(null);
+        try { unregisterReceiver(screenOff); } catch (IllegalArgumentException ignored) { /* 붙기 전에 끝남 */ }
         save();
         StageWidget.update(this, player, false);
         if (session != null) { session.release(); session = null; }

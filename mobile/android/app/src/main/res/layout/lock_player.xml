@@ -1,0 +1,223 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 잠금화면 플레이어(LockActivity) — 표지를 흐리게 깐 바탕 위에 시계 · 표지(또는 재생 목록) · 제목 · 진행 · 버튼.
+     버튼 줄: 이전 · 재생 · 다음 가운데, 목록 버튼은 오른쪽 끝(왼쪽 끝은 같은 폭의 빈칸으로 가운데를 맞춘다). -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/l_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#FF111214">
+
+    <ImageView
+        android:id="@+id/l_bg"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="centerCrop" />
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#A6000000" />
+
+    <LinearLayout
+        android:id="@+id/l_box"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:paddingLeft="28dp"
+        android:paddingRight="28dp">
+
+        <TextClock
+            android:id="@+id/l_clock"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginTop="28dp"
+            android:format12Hour="h:mm"
+            android:format24Hour="H:mm"
+            android:textColor="#FFFFFFFF"
+            android:textSize="64sp" />
+
+        <TextClock
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_horizontal"
+            android:format12Hour="M월 d일 EEEE"
+            android:format24Hour="M월 d일 EEEE"
+            android:textColor="#CCFFFFFF"
+            android:textSize="15sp" />
+
+        <!-- 표지 자리 — 목록 보기면 목록이 이 자리를 쓴다 -->
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginTop="20dp"
+            android:layout_marginBottom="20dp"
+            android:layout_weight="1">
+
+            <ImageView
+                android:id="@+id/l_cover"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:layout_gravity="center"
+                android:adjustViewBounds="true"
+                android:contentDescription="표지"
+                android:scaleType="fitCenter" />
+
+            <LinearLayout
+                android:id="@+id/l_listbox"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@drawable/lock_list_bg"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingLeft="16dp"
+                    android:paddingTop="14dp"
+                    android:paddingBottom="8dp"
+                    android:text="재생 목록"
+                    android:textColor="#FFFFFFFF"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+
+                <ListView
+                    android:id="@+id/l_list"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:divider="@null"
+                    android:paddingBottom="8dp"
+                    android:clipToPadding="false" />
+            </LinearLayout>
+        </FrameLayout>
+
+        <TextView
+            android:id="@+id/l_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="#FFFFFFFF"
+            android:textSize="21sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/l_artist"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="#B3FFFFFF"
+            android:textSize="14sp" />
+
+        <SeekBar
+            android:id="@+id/l_seek"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:max="1000"
+            android:paddingStart="0dp"
+            android:paddingEnd="0dp"
+            android:progressDrawable="@drawable/lock_seek"
+            android:thumb="@drawable/lock_thumb" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/l_time"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="0:00"
+                android:textColor="#99FFFFFF"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/l_dur"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="0:00"
+                android:textColor="#99FFFFFF"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <!-- 버튼 줄: [빈칸] 이전 · 재생 · 다음 [목록] -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <View
+                android:layout_width="48dp"
+                android:layout_height="48dp" />
+
+            <View
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
+
+            <ImageButton
+                android:id="@+id/l_prev"
+                android:layout_width="56dp"
+                android:layout_height="56dp"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:contentDescription="이전 곡"
+                android:scaleType="center"
+                android:src="@drawable/ic_w_prev" />
+
+            <ImageButton
+                android:id="@+id/l_play"
+                android:layout_width="72dp"
+                android:layout_height="72dp"
+                android:layout_marginLeft="18dp"
+                android:layout_marginRight="18dp"
+                android:background="@drawable/widget_play_bg"
+                android:contentDescription="재생"
+                android:scaleType="center"
+                android:src="@drawable/ic_w_play" />
+
+            <ImageButton
+                android:id="@+id/l_next"
+                android:layout_width="56dp"
+                android:layout_height="56dp"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:contentDescription="다음 곡"
+                android:scaleType="center"
+                android:src="@drawable/ic_w_next" />
+
+            <View
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
+
+            <ImageButton
+                android:id="@+id/l_listbtn"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:contentDescription="재생 목록"
+                android:scaleType="center"
+                android:src="@drawable/ic_w_list" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/l_hint"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginTop="18dp"
+            android:layout_marginBottom="18dp"
+            android:text="︿  위로 밀어서 닫기"
+            android:textColor="#99FFFFFF"
+            android:textSize="13sp" />
+    </LinearLayout>
+</FrameLayout>

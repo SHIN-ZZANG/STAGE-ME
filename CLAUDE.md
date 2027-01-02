@@ -27,6 +27,8 @@
 - `public/js/player.js` 의 `NATIVE` 분기를 지키다 — 앱 안이면 `<audio>` 를 쓰지 않고 `StagePlayer` 플러그인으로 조종만 한다. 재생 기능을 고치면 두 경로(웹 · 앱)를 함께 본다.
 - 웹이 앱인지는 User-Agent 의 `StageMeApp/1` 로 안다(설치 안내 숨김). 카카오 로그인은 앱 안에서도 SDK 로 카카오톡을 연다(`intent:` 는 `StagePlayerPlugin.shouldOverrideLoad`).
 - 서명 키 `mobile/keys/` 는 절대 커밋하지 않는다. APK 는 관리자 화면 **앱** 탭에서 올린다(`src/lib/apk.js` — 이력 `sm_app_releases` · 기록 `sm_app_release_logs`, 파일 `data/app/` 최근 5개, 배포 중(LIVE)은 하나뿐) — `/download/` · 앱 설치 창에서 받는다. **버전은 사람이 적지 않고 서버가 APK 안에서 읽는다**(`src/lib/apkinfo.js`, 낮은 versionCode 는 거절). 앱을 열면 `install.js` 의 `checkUpdate` 가 새 버전을 알리고, 앱이 직접 받아 설치 화면을 띄운다(`StagePlayer.update`, v1.0 은 브라우저로).
+- 잠금화면 플레이어(v1.0.3 · versionCode 4 부터, `LockActivity`) — 설정 → 앱 정보의 켜기/끄기는 `appInfo.versionCode >= install.LOCK_MIN_CODE` 일 때만 보인다. **앱에 새 플러그인 메서드를 더하면 웹은 versionCode 로 가려 부른다**(예전 앱은 없는 메서드에 답하지 않는다).
+- 크게 보기 표지는 레코드판(`.np-art`) — 재생 중(`.np.playing`)에만 시계 방향으로 돌고, 멈추면 그 각도에 선다.
 
 ## 실행
 

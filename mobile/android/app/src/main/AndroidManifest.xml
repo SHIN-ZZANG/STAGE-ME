@@ -24,6 +24,17 @@
 
         </activity>
 
+        <!-- 잠금화면 플레이어 — 재생 중 화면이 꺼지면 재생 서비스가 띄운다(설정에서 켠 사람만). 앱과 다른 작업으로 둔다 -->
+        <activity
+            android:name=".LockActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleInstance"
+            android:taskAffinity="app.stageme.lock"
+            android:showWhenLocked="true"
+            android:screenOrientation="portrait"
+            android:theme="@style/LockTheme" />
+
         <!-- 재생 서비스 — 소리는 여기서 난다(앱 화면을 닫아도 계속) -->
         <service
             android:name=".PlaybackService"
@@ -81,4 +92,6 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- 앱 업데이트 — 받은 새 APK 의 설치 화면을 띄운다(사용자가 설치를 누른다) -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- 잠금화면 플레이어 — 화면이 꺼진 뒤(백그라운드)에 화면을 띄우려면 "다른 앱 위에 표시" 허용이 있어야 한다(사용자가 설정에서 켠다) -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 </manifest>

@@ -204,7 +204,7 @@ public class StageWidget extends AppWidgetProvider {
     }
 
     /** 표지의 대표색 — 흰 글자가 읽히도록 어둡고 차분하게 누른다. */
-    private static int tone(Bitmap b) {
+    static int tone(Bitmap b) {
         try {
             Palette pal = Palette.from(b).maximumColorCount(16).generate();
             Palette.Swatch s = pal.getDarkVibrantSwatch();
@@ -235,7 +235,7 @@ public class StageWidget extends AppWidgetProvider {
         return out;
     }
 
-    private static Bitmap load(String url) {
+    static Bitmap load(String url) {
         HttpURLConnection c = null;
         try {
             c = (HttpURLConnection) new URL(url).openConnection();

@@ -263,6 +263,7 @@ export function settings(view) {
             <button type="button" class="btn primary sm" id="st-update">${ic('download')}업데이트</button>`
         : html`<div class="grow"><b>앱 버전 v${v.mine.versionName}</b><div class="small muted">${v.info ? '최신 버전이에요. ✓' : '지금 앱으로 열려 있어요. ✓'}</div></div>`);
       $(view, '#st-update')?.addEventListener('click', () => pwa.openUpdate(v));
+      if (v.mine.versionCode >= pwa.LOCK_MIN_CODE) lockSetting(box);
     });
   }
 
@@ -305,6 +306,28 @@ export function settings(view) {
       };
     });
   };
+}
+
+/* 잠금화면 플레이어(앱 v1.0.3 부터) — 재생 중 화면을 끄면 잠금화면 위에 표지 · 버튼 · 재생 목록이 뜬다(멜론처럼).
+   잠금화면 위에 띄우려면 안드로이드의 "다른 앱 위에 표시" 허용이 필요하다 — 켜면 그 설정 화면을 열고, 돌아오면 다시 묻는다. */
+function lockSetting(after) {
+  const wrap = document.createElement('div');
+  wrap.className = 'lock-set';
+  after.after(wrap);
+  const paint = (st) => {
+    if (!wrap.isConnected) return;
+    const need = st.enabled && !st.allowed;
+    mount(wrap, html`<label class="switch"><span><b>잠금화면 플레이어</b><div class="muted small">노래를 듣다가 화면을 끄면 잠금화면에 표지와 재생 버튼 · 재생 목록이 보여요. 위로 밀면 닫히고, 기기 잠금은 그대로예요.</div></span><input type="checkbox" id="st-lock" ${st.enabled ? 'checked' : ''}></label>
+      ${need ? html`<div class="lock-need small"><span>잠금화면에 띄우려면 <b>다른 앱 위에 표시</b>를 허용해 주세요.</span><button type="button" class="btn sm" id="st-lock-perm">허용하러 가기</button></div>` : ''}`);
+    $(wrap, '#st-lock').addEventListener('change', (e) => set(e.target.checked));
+    $(wrap, '#st-lock-perm')?.addEventListener('click', () => set(true));
+  };
+  const set = (on) => pwa.lockScreen({ enabled: on }).then(paint).catch((err) => { showError(err); refresh(); });
+  const refresh = () => pwa.lockScreen().then(paint).catch(() => { wrap.remove(); });
+  // 설정 화면에서 허용하고 돌아오면 다시 본다
+  const onVis = () => { if (!wrap.isConnected) { document.removeEventListener('visibilitychange', onVis); return; } if (!document.hidden) refresh(); };
+  document.addEventListener('visibilitychange', onVis);
+  refresh();
 }
 
 // ---------- 곡 올리기 ----------
