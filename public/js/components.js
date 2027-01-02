@@ -229,24 +229,29 @@ export function editPlaylist(p, { trackId } = {}) {
 }
 
 // ---------- 곡 수정 · 삭제 ----------
+/** 필수 항목 표시(항목명 옆). */
+export const req = () => html`<span class="req">필수</span>`;
+
+/** 장르는 필수 — 아직 장르가 없는 옛 곡만 "장르 고르기" 빈 칸이 보인다. */
 export function genreOptions(selected) {
-  return html`<option value="">장르 선택 안 함</option>${state.genres.map((g) => html`<option value="${g.id}" ${Number(selected) === g.id ? 'selected' : ''}>${g.name}</option>`)}`;
+  const has = state.genres.some((g) => g.id === Number(selected));
+  return html`${has ? '' : html`<option value="" selected disabled>장르 고르기</option>`}${state.genres.map((g) => html`<option value="${g.id}" ${Number(selected) === g.id ? 'selected' : ''}>${g.name}</option>`)}`;
 }
 
 export function editTrack(t) {
   return sheet(html`
     <div class="head">${cover(t.coverUrl, 48, '', t.id, t.title)}<div><div class="t">곡 정보 수정</div><div class="s">${t.title}</div></div></div>
     <div class="body">
-      <div class="field"><label for="tr-title">곡 제목</label><input class="input" id="tr-title" maxlength="100" value="${t.title}" autofocus></div>
-      <div class="field"><span class="label">어떤 곡인가요?</span>
+      <div class="field"><label for="tr-title">곡 제목 ${req()}</label><input class="input" id="tr-title" maxlength="100" value="${t.title}" autofocus></div>
+      <div class="field"><span class="label">어떤 곡인가요? ${req()}</span>
         <div class="seg two" id="tr-work">
           <button type="button" data-w="COVER" class="${t.workType !== 'ORIGINAL' ? 'on' : ''}">커버곡</button>
           <button type="button" data-w="ORIGINAL" class="${t.workType === 'ORIGINAL' ? 'on' : ''}">자작곡</button>
         </div></div>
       <div id="tr-orig" class="orig-fields ${t.workType === 'ORIGINAL' ? 'hidden' : ''}">
         <div class="row2">
-          <div class="field"><label for="tr-otitle">원곡 제목</label><input class="input" id="tr-otitle" maxlength="100" value="${t.originalTitle || ''}"></div>
-          <div class="field"><label for="tr-artist">원곡 가수</label><input class="input" id="tr-artist" maxlength="100" value="${t.originalArtist || ''}"></div>
+          <div class="field"><label for="tr-otitle">원곡 제목 <span class="muted small">(선택)</span></label><input class="input" id="tr-otitle" maxlength="100" value="${t.originalTitle || ''}"></div>
+          <div class="field"><label for="tr-artist">원곡 가수 <span class="muted small">(선택)</span></label><input class="input" id="tr-artist" maxlength="100" value="${t.originalArtist || ''}"></div>
         </div>
         <details class="more-fields" ${t.lyricist || t.composer ? 'open' : ''}><summary>작사 · 작곡도 적기 <span class="muted">(선택)</span></summary>
           <div class="row2">
@@ -254,7 +259,7 @@ export function editTrack(t) {
             <div class="field"><label for="tr-comp">작곡</label><input class="input" id="tr-comp" maxlength="100" value="${t.composer || ''}"></div>
           </div></details>
       </div>
-      <div class="field"><label for="tr-genre">장르</label><select class="input" id="tr-genre">${genreOptions(t.genreId)}</select></div>
+      <div class="field"><label for="tr-genre">장르 ${req()}</label><select class="input" id="tr-genre">${genreOptions(t.genreId)}</select></div>
       <div class="field"><label for="tr-desc">설명 <span class="muted small">(선택)</span></label><textarea class="input" id="tr-desc" maxlength="1000" rows="3">${t.description || ''}</textarea></div>
       <label class="switch"><span><b>공개</b><div class="muted small">끄면 나만 듣습니다. 남의 플레이리스트에 담긴 곳에서도 재생할 수 없게 됩니다.</div></span><input type="checkbox" id="tr-public" ${t.isPublic ? 'checked' : ''}></label>
       <div class="field"><span class="label">표지</span><div class="actions" style="margin:0;justify-content:flex-start"><button class="btn sm" data-act="cover">${ic('image')}표지 바꾸기</button>${t.coverUrl ? html`<button class="btn sm ghost" data-act="uncover">표지 지우기</button>` : ''}</div></div>
@@ -290,7 +295,8 @@ export function editTrack(t) {
       const work = workType === 'COVER'
         ? { workType, originalTitle: val('#tr-otitle'), originalArtist: val('#tr-artist'), lyricist: val('#tr-lyr'), composer: val('#tr-comp') }
         : { workType };
-      if (workType === 'COVER' && (!work.originalTitle || !work.originalArtist)) return window.dlg.alert('커버곡은 원곡 제목과 원곡 가수를 꼭 적어 주세요.');
+      if (!box.querySelector('#tr-title').value.trim()) return window.dlg.alert('곡 제목을 넣어 주세요.');
+      if (!box.querySelector('#tr-genre').value) return window.dlg.alert('장르를 골라 주세요.');
       try {
         await patch(`/api/tracks/${t.id}`, {
           title: box.querySelector('#tr-title').value, ...work,

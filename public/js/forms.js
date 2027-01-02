@@ -1,7 +1,7 @@
 /* 입력 화면 — 로그인 · 첫 로그인 추가 정보(온보딩) · 설정 · 곡 올리기. */
 
 import { html, mount, ic, avatar, cover, state, isMember, get, post, patch, del, upload, toast, showError, pickFile, debounce, fmtTime, fmtBytes } from './core.js';
-import { genreOptions, go } from './components.js';
+import { genreOptions, go, req } from './components.js';
 import * as pwa from './install.js';
 import { cropImage } from './cropper.js';
 import { channelFields, readChannelFields } from './channels.js';
@@ -326,22 +326,22 @@ export async function uploadView(view) {
   mount(view, html`
     <h1 class="page">곡 올리기</h1>
     <form class="form" id="up-form" novalidate>
-      <div class="field"><span class="label">음원 파일</span><div id="up-file"></div>
+      <div class="field"><span class="label">음원 파일 ${req()}</span><div id="up-file"></div>
         <div class="hint">영상(mp4 · mov 등)을 올리면 소리만 뽑아 음원(mp3)으로 저장합니다. wav · flac 도 mp3 로 바꿔 둡니다.</div>
         <details class="more-fields"><summary>유튜브에 올린 내 노래가 있나요?</summary>
           <ol><li>PC에서 유튜브 스튜디오(studio.youtube.com)의 콘텐츠를 엽니다.</li><li>영상의 ⋮ 메뉴에서 다운로드를 누릅니다.</li><li>받은 mp4 파일을 여기에 올립니다. 유튜브 주소로는 올릴 수 없습니다.</li></ol></details></div>
       <div class="field"><span class="label">표지 사진 <span class="muted small">(선택)</span></span><div id="up-cover"></div>
         <div class="hint">고르지 않으면 영상의 한 장면이나 음원에 들어 있는 앨범 그림을 씁니다. 나중에 곡 정보 수정에서 바꿀 수 있어요.</div></div>
-      <div class="field"><label for="up-title">곡 제목</label><input class="input" id="up-title" maxlength="100" placeholder="예: 밤편지 (cover)"></div>
-      <div class="field"><span class="label">어떤 곡인가요?</span>
+      <div class="field"><label for="up-title">곡 제목 ${req()}</label><input class="input" id="up-title" maxlength="100" placeholder="예: 밤편지 (cover)"></div>
+      <div class="field"><span class="label">어떤 곡인가요? ${req()}</span>
         <div class="seg two" id="up-work">
           <button type="button" data-w="COVER" class="on">${ic('music')}커버곡<span class="small muted">다른 사람의 노래를 불렀어요</span></button>
           <button type="button" data-w="ORIGINAL">${ic('edit')}자작곡<span class="small muted">내가 만든 노래예요</span></button>
         </div></div>
       <div id="up-orig" class="orig-fields">
         <div class="row2">
-          <div class="field"><label for="up-otitle">원곡 제목</label><input class="input" id="up-otitle" maxlength="100" placeholder="예: 밤편지"></div>
-          <div class="field"><label for="up-artist">원곡 가수</label><input class="input" id="up-artist" maxlength="100" placeholder="예: 아이유"></div>
+          <div class="field"><label for="up-otitle">원곡 제목 <span class="muted small">(선택)</span></label><input class="input" id="up-otitle" maxlength="100" placeholder="예: 밤편지"></div>
+          <div class="field"><label for="up-artist">원곡 가수 <span class="muted small">(선택)</span></label><input class="input" id="up-artist" maxlength="100" placeholder="예: 아이유"></div>
         </div>
         <details class="more-fields"><summary>작사 · 작곡도 적기 <span class="muted">(선택)</span></summary>
           <div class="row2">
@@ -349,8 +349,8 @@ export async function uploadView(view) {
             <div class="field"><label for="up-comp">작곡</label><input class="input" id="up-comp" maxlength="100"></div>
           </div></details>
       </div>
-      <div class="field"><label for="up-genre">장르</label><select class="input" id="up-genre">${genreOptions(state.me.genreIds?.[0])}</select></div>
-      <div class="field"><label for="up-pl">담을 플레이리스트</label><select class="input" id="up-pl"><option value="">담지 않음</option>${lists.map((p) => html`<option value="${p.id}" ${(want ? want === p.id : lists[0]?.id === p.id) ? 'selected' : ''}>${p.title}</option>`)}</select></div>
+      <div class="field"><label for="up-genre">장르 ${req()}</label><select class="input" id="up-genre">${genreOptions(state.me.genreIds?.[0])}</select></div>
+      <div class="field"><label for="up-pl">담을 플레이리스트 ${req()}</label><select class="input" id="up-pl">${lists.length ? '' : html`<option value="new" selected>새 플레이리스트: ${state.me.nickname}의 플레이리스트</option>`}${lists.map((p) => html`<option value="${p.id}" ${(want ? want === p.id : lists[0]?.id === p.id) ? 'selected' : ''}>${p.title}</option>`)}</select></div>
       <div class="field"><label for="up-desc">설명 <span class="muted small">(선택)</span></label><textarea class="input" id="up-desc" maxlength="1000" rows="3"></textarea></div>
       <label class="switch"><span><b>공개</b><div class="muted small">끄면 나만 듣습니다. 다른 사람이 검색하거나 플레이리스트에 담을 수 없습니다.</div></span><input type="checkbox" id="up-public" checked></label>
       <div class="small muted" id="up-rights-text"></div>
@@ -528,7 +528,8 @@ export async function uploadView(view) {
     if (!up) return window.dlg.alert('올릴 파일을 골라 주세요.');
     if (up.phase === 'FAILED') return window.dlg.alert(`${up.error || '파일을 올리지 못했습니다.'}\n다른 파일을 골라 주세요.`);
     if (!body.title.trim()) return window.dlg.alert('곡 제목을 넣어 주세요.');
-    if (workType === 'COVER' && (!body.originalTitle || !body.originalArtist)) return window.dlg.alert('커버곡은 원곡 제목과 원곡 가수를 꼭 적어 주세요.');
+    if (!body.genreId) return window.dlg.alert('장르를 골라 주세요.');
+    if (!body.playlistId) return window.dlg.alert('담을 플레이리스트를 골라 주세요.');
 
     const btn = $(view, '#up-submit');
     const waitEl = $(view, '#up-wait');

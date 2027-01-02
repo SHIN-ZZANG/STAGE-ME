@@ -92,8 +92,8 @@ function workInfo(b, cur = null) {
   if (type === 'ORIGINAL') return { work_type: 'ORIGINAL', original_title: null, original_artist: null, lyricist: null, composer: null };
   return {
     work_type: 'COVER',
-    original_title: text(pick('originalTitle', 'original_title'), { label: '원곡 제목', max: 100, required: true }),
-    original_artist: text(pick('originalArtist', 'original_artist'), { label: '원곡 가수', max: 100, required: true }),
+    original_title: text(pick('originalTitle', 'original_title'), { label: '원곡 제목', max: 100 }),
+    original_artist: text(pick('originalArtist', 'original_artist'), { label: '원곡 가수', max: 100 }),
     lyricist: text(pick('lyricist', 'lyricist'), { label: '작사', max: 100 }),
     composer: text(pick('composer', 'composer'), { label: '작곡', max: 100 }),
   };

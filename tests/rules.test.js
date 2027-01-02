@@ -109,18 +109,18 @@ test('변환 판단 — 영상 · wav 는 mp3 로, mp3 · m4a 는 그대로', ()
   assert.equal(Math.round(mp4.durationSec), 183);
 });
 
-test('저작권 정보 — 커버는 원곡 제목 · 가수가 꼭', () => {
+test('저작권 정보 — 커버 · 자작곡은 꼭, 원곡 제목 · 가수는 선택', () => {
   assert.deepEqual(workInfo({ workType: 'original', originalTitle: '남는 값' }),
     { work_type: 'ORIGINAL', original_title: null, original_artist: null, lyricist: null, composer: null });
   assert.deepEqual(workInfo({ workType: 'COVER', originalTitle: ' 밤편지 ', originalArtist: '아이유', composer: '제휘' }),
     { work_type: 'COVER', original_title: '밤편지', original_artist: '아이유', lyricist: null, composer: '제휘' });
-  assert.throws(() => workInfo({ workType: 'COVER', originalArtist: '아이유' }), /원곡 제목/);
-  assert.throws(() => workInfo({ workType: 'COVER', originalTitle: '밤편지' }), /원곡 가수/);
+  assert.equal(workInfo({ workType: 'COVER', originalArtist: '아이유' }).original_title, null);
+  assert.equal(workInfo({ workType: 'COVER', originalTitle: '밤편지' }).original_artist, null);
   assert.throws(() => workInfo({}), /자작곡인지 커버곡인지/);
   // 수정: 보내지 않은 칸은 지금 값으로
   const cur = { work_type: 'COVER', original_title: '밤편지', original_artist: '아이유', lyricist: '아이유', composer: null };
   assert.equal(workInfo({ composer: '제휘' }, cur).lyricist, '아이유');
-  assert.throws(() => workInfo({ workType: 'COVER' }, { work_type: 'ORIGINAL' }), /원곡 제목/, '자작곡 → 커버로 바꿀 때 원곡을 빠뜨리면 막는다');
+  assert.equal(workInfo({ workType: 'COVER' }, { work_type: 'ORIGINAL' }).work_type, 'COVER', '원곡 없이 커버로 바꿀 수 있다');
 });
 
 test('재생 통계의 달은 한국 시각', () => {

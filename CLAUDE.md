@@ -7,7 +7,7 @@
 - **공개 · 비공개 판정은 `src/lib/visibility.js` 만 쓴다.** 곡 · 회원 · 플레이리스트를 읽는 새 쿼리를 만들면 `memberSql` · `trackSql` · `playlistSql` 을 WHERE 에 넣는다. 직접 `is_public = 1` 만 쓰면 정지 · 비공개 계정이 새어 나간다.
 - **음원 파일은 정적 서빙하지 않는다.** `/api/tracks/:id/play` 가 공개 판정 뒤 서명 주소를 준다.
 - **곡은 음원만 받는다.** 영상 · wav · flac 은 서버가 mp3 로 바꾼다(`src/lib/convert.js` → `media.js`, ffmpeg). **유튜브 링크는 받지 않는다**(약관상 서버가 내려받을 수 없다 — 예전 유튜브 곡은 가림 처리). 플레이어는 `<audio>` 하나뿐이다.
-- 곡마다 자작곡 · 커버(`work_type`)와 원곡 정보를 받는다 — 검사는 `validate.workInfo` 하나. 재생 수를 세는 곳(`/played`)은 월별 보고(`sm_play_stats`)도 함께 올린다. 저작권 단체 이용 내역 보고에 쓰이니 빼지 않는다. 새 신고는 `src/lib/notify.js` 가 디스코드로 알리고, 반복 침해 기준은 `src/lib/strikes.js` 하나.
+- 곡마다 자작곡 · 커버(`work_type`)를 꼭 받고 원곡 제목 · 가수는 선택(2027-01-02 결정 — 비면 관리자 보고의 "원곡 없는 커버"로 잡힌다) — 검사는 `validate.workInfo` 하나. 곡 올리기의 필수는 음원 · 곡 제목 · 커버/자작곡 · 장르 · 담을 플레이리스트(하나도 없으면 `playlistId: 'new'` 로 새로 만든다) — 항목명 옆 `req()` 표시. 재생 수를 세는 곳(`/played`)은 월별 보고(`sm_play_stats`)도 함께 올린다. 저작권 단체 이용 내역 보고에 쓰이니 빼지 않는다. 새 신고는 `src/lib/notify.js` 가 디스코드로 알리고, 반복 침해 기준은 `src/lib/strikes.js` 하나.
 - 계정명은 바꾸지 않는다(주소). 닉네임 · 계정명 중복은 DB UNIQUE(`uk_members_handle` · `uk_members_nickname`)가 마지막 방어선 — `ER_DUP_ENTRY` 를 409 로 바꾼다.
 - 쓰기 API 는 `X-SM: 1` 머리글을 요구한다(CSRF). 화면은 `public/js/core.js` 의 `api()` · `upload()` 를 쓴다.
 - 화면에서 사용자 값은 `html\`\`` 태그로만 넣는다(자동 이스케이프). `innerHTML` 에 문자열을 직접 넣지 않는다.

@@ -41,8 +41,9 @@ async function ownTrack(req, id) {
   return t;
 }
 
-async function genreOrNull(g) {
-  if (g === undefined || g === null || g === '') return null;
+/** 장르는 꼭 고른다(곡 올리기 · 수정). */
+async function genreRequired(g) {
+  if (g === undefined || g === null || g === '') throw new AppError(400, '장르를 골라 주세요.');
   const id = Number(g);
   if (!Number.isInteger(id) || !(await db.one('SELECT id FROM sm_genres WHERE id = ? AND is_active = 1', [id]))) {
     throw new AppError(400, '없는 장르입니다.');
@@ -112,9 +113,12 @@ router.post('/api/tracks', auth.requireMember, wrap(async (req, res) => {
   const title = v.text(b.title, { label: '곡 제목', max: 100, required: true });
   const work = v.workInfo(b);
   const description = v.text(b.description, { label: '설명', max: 1000 });
-  const genreId = await genreOrNull(b.genreId);
+  const genreId = await genreRequired(b.genreId);
   const isPublic = b.isPublic === undefined ? 1 : (v.bool(b.isPublic) ? 1 : 0);
-  const playlistId = b.playlistId ? idParam(b.playlistId) : null;
+  // 담을 플레이리스트는 꼭 고른다. 'new' 는 플레이리스트가 하나도 없는 사람 — 기본 이름으로 새로 만들어 담는다.
+  const newPlaylist = b.playlistId === 'new';
+  if (!newPlaylist && !b.playlistId) throw new AppError(400, '담을 플레이리스트를 골라 주세요.');
+  const playlistId = newPlaylist ? null : idParam(b.playlistId);
 
   const count = await db.one('SELECT COUNT(*) AS n FROM sm_tracks WHERE owner_id = ?', [me]);
   if (count.n >= MAX_TRACKS_PER_MEMBER) throw new AppError(409, `곡은 ${MAX_TRACKS_PER_MEMBER}개까지 올릴 수 있습니다.`);
@@ -136,17 +140,21 @@ router.post('/api/tracks', auth.requireMember, wrap(async (req, res) => {
       [me, title, work.work_type, work.original_title, work.original_artist, work.lyricist, work.composer,
         description, up.file_name, up.file_mime, up.file_size, up.duration_sec, coverFile, genreId, isPublic]
     );
-    if (playlistId) {
-      const pl = await tx.one('SELECT id FROM sm_playlists WHERE id = ? AND owner_id = ? FOR UPDATE', [playlistId, me]);
-      if (pl) {
-        await tx.query(
-          `INSERT INTO sm_playlist_tracks (playlist_id, track_id, position)
-           SELECT ?, ?, COALESCE(MAX(position), 0) + 1 FROM sm_playlist_tracks WHERE playlist_id = ?`,
-          [playlistId, r.insertId, playlistId]
-        );
-        await tx.query('UPDATE sm_playlists SET updated_at = NOW() WHERE id = ?', [playlistId]);
-      }
+    let plId = playlistId;
+    if (newPlaylist) {
+      const m = await tx.one('SELECT nickname FROM sm_members WHERE id = ?', [me]);
+      const p = await tx.query('INSERT INTO sm_playlists (owner_id, title, is_public) VALUES (?, ?, 1)', [me, `${m.nickname}의 플레이리스트`]);
+      plId = p.insertId;
+    } else {
+      const pl = await tx.one('SELECT id FROM sm_playlists WHERE id = ? AND owner_id = ? FOR UPDATE', [plId, me]);
+      if (!pl) throw new AppError(400, '담을 플레이리스트를 찾을 수 없습니다. 다시 골라 주세요.');
     }
+    await tx.query(
+      `INSERT INTO sm_playlist_tracks (playlist_id, track_id, position)
+       SELECT ?, ?, COALESCE(MAX(position), 0) + 1 FROM sm_playlist_tracks WHERE playlist_id = ?`,
+      [plId, r.insertId, plId]
+    );
+    await tx.query('UPDATE sm_playlists SET updated_at = NOW() WHERE id = ?', [plId]);
     return r.insertId;
   });
   if (dropCover) await files.removeFiles([{ dir: 'images', name: dropCover }]);
@@ -175,7 +183,7 @@ router.patch('/api/tracks/:id', auth.requireMember, wrap(async (req, res) => {
     for (const [col, val] of Object.entries(w)) { sets.push(`${col} = ?`); params.push(val); }
   }
   if (b.description !== undefined) { sets.push('description = ?'); params.push(v.text(b.description, { label: '설명', max: 1000 })); }
-  if (b.genreId !== undefined) { sets.push('genre_id = ?'); params.push(await genreOrNull(b.genreId)); }
+  if (b.genreId !== undefined) { sets.push('genre_id = ?'); params.push(await genreRequired(b.genreId)); }
   if (b.isPublic !== undefined) { sets.push('is_public = ?'); params.push(v.bool(b.isPublic) ? 1 : 0); }
   if (!sets.length) return sendOk(res, { id: t.id });
   await db.query(`UPDATE sm_tracks SET ${sets.join(', ')} WHERE id = ?`, [...params, t.id]);
