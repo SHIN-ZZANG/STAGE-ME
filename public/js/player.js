@@ -477,7 +477,7 @@ function npRender() {
     <header class="np-head">
       <button class="icon-btn" id="np-close" aria-label="닫기">${ic('down')}</button>
       <span class="np-label">지금 재생 중</span>
-      <button class="icon-btn np-list-btn ${npList ? 'on' : ''}" id="np-listbtn" aria-label="재생 목록">${ic('queue')}</button>
+      <span class="np-head-gap" aria-hidden="true"></span>
     </header>
     <div class="np-body">
       <section class="np-main">
@@ -496,6 +496,7 @@ function npRender() {
           <button class="np-play" id="np-play" aria-label="재생"></button>
           <button class="icon-btn np-skip" id="np-next" aria-label="다음 곡">${ic('next')}</button>
           <button class="icon-btn" id="np-repeat" aria-label="반복">${ic('repeat')}</button>
+          <button class="icon-btn np-list-btn ${npList ? 'on' : ''}" id="np-listbtn" aria-label="재생 목록">${ic('queue')}</button>
         </div>
       </section>
       <section class="np-list" aria-label="재생 목록"><div class="np-list-head" id="np-list-head"></div><div class="tracks" id="np-tracks"></div></section>

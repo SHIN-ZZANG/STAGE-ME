@@ -61,7 +61,7 @@
                 android:layout_height="match_parent"
                 android:layout_gravity="center"
                 android:adjustViewBounds="true"
-                android:contentDescription="표지"
+                android:contentDescription="표지(레코드판)"
                 android:scaleType="fitCenter" />
 
             <LinearLayout

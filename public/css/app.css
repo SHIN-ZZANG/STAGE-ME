@@ -557,7 +557,9 @@ body.np-open { overflow: hidden; }
 .np-head { display: flex; align-items: center; justify-content: space-between; padding: calc(10px + env(safe-area-inset-top)) 16px 6px; }
 .np-head .icon-btn svg { width: 24px; height: 24px; }
 .np-label { font-size: 13px; font-weight: 700; color: var(--text-2); }
-.np-list-btn { visibility: hidden; }
+/* 목록 버튼은 재생 버튼 줄 오른쪽 끝(휴대폰만 — PC 는 목록이 늘 오른쪽에 있다). 위쪽은 닫기 · 제목뿐, 오른쪽 빈칸은 제목을 가운데에 두려고 */
+.np-head-gap { width: 38px; height: 38px; }
+.np-list-btn { display: none; }
 .np-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 420px); gap: 40px; padding: 8px 40px 32px; }
 .np-main { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 0; gap: 18px; }
 /* 표지는 레코드판 — 검은 판 위에 동그란 표지, 가운데 구멍. 재생 중에만 시계 방향으로 천천히 돈다(.np.playing).
@@ -590,7 +592,8 @@ body.np-open { overflow: hidden; }
 .np-list-head { font-weight: 800; padding: 8px 10px 10px; }
 .np-list .track .thumb { width: 44px; height: 44px; }
 @media (max-width: 860px) {
-  .np-list-btn { visibility: visible; }
+  .np-list-btn { display: inline-grid; }
+  .np-ctrl { width: 100%; justify-content: space-between; gap: 6px; }
   .np-body { display: flex; flex-direction: column; padding: 4px 22px calc(28px + env(safe-area-inset-bottom)); gap: 0; }
   .np-main { flex: 1; }
   .np-art { width: min(84vw, 46vh); }

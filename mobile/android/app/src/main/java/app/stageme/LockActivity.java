@@ -1,5 +1,7 @@
 package app.stageme;
 
+import android.animation.ObjectAnimator;
+import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.content.ComponentName;
 import android.content.Context;
@@ -9,8 +11,11 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapShader;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Matrix;
 import android.graphics.Paint;
-import android.graphics.RectF;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffXfermode;
+import android.graphics.drawable.Drawable;
 import android.graphics.RenderEffect;
 import android.graphics.Shader;
 import android.os.Build;
@@ -26,6 +31,7 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
+import android.view.animation.LinearInterpolator;
 import android.widget.BaseAdapter;
 import android.widget.ImageButton;
 import android.widget.ImageView;
@@ -68,6 +74,7 @@ public class LockActivity extends Activity {
     private View listBox;
     private ListView list;
     private final QueueAdapter adapter = new QueueAdapter();
+    private ObjectAnimator spin;  // 표지 레코드판 — 재생 중에만 시계 방향으로 24초에 한 바퀴
 
     /** 설정에서 켰는지. */
     static boolean enabled(Context ctx) {
@@ -127,6 +134,11 @@ public class LockActivity extends Activity {
         listBox = findViewById(R.id.l_listbox);
         list = findViewById(R.id.l_list);
         list.setAdapter(adapter);
+        spin = ObjectAnimator.ofFloat(coverView, "rotation", 0f, 360f);
+        spin.setDuration(24_000);
+        spin.setRepeatCount(ValueAnimator.INFINITE);
+        spin.setInterpolator(new LinearInterpolator());
+        coverView.setImageBitmap(disc(null));
         if (Build.VERSION.SDK_INT >= 31) bgView.setRenderEffect(RenderEffect.createBlurEffect(80f, 80f, Shader.TileMode.CLAMP));
 
         findViewById(R.id.l_prev).setOnClickListener((v) -> { if (ctl != null) { ctl.seekToPrevious(); ctl.play(); } });
@@ -202,6 +214,7 @@ public class LockActivity extends Activity {
     @Override
     protected void onStop() {
         main.removeCallbacks(tick);
+        if (spin.isStarted()) spin.pause();  // 화면이 꺼져 있으면 돌리지 않는다(켜지면 paint 가 다시 돌린다)
         if (future != null) MediaController.releaseFuture(future);
         future = null;
         ctl = null;
@@ -241,6 +254,7 @@ public class LockActivity extends Activity {
         boolean on = ctl.isPlaying();
         play.setImageResource(on ? R.drawable.ic_w_pause : R.drawable.ic_w_play);
         play.setContentDescription(on ? "일시정지" : "재생");
+        spin(on);
         if (listMode) adapter.notifyDataSetChanged();
         paintTime();
 
@@ -251,7 +265,7 @@ public class LockActivity extends Activity {
             bg.execute(() -> {
                 Bitmap b = StageWidget.load(url);
                 int color = b == null ? 0xFF232428 : StageWidget.tone(b);
-                Bitmap r = b == null ? null : round(b);
+                Bitmap r = b == null ? null : disc(b);
                 main.post(() -> { if (url.equals(coverUrl)) showCover(r, color); });
             });
         }
@@ -260,7 +274,7 @@ public class LockActivity extends Activity {
     private void showCover(Bitmap b, int color) {
         play.setColorFilter(color);
         if (b == null) {
-            coverView.setImageResource(R.drawable.widget_cover_empty);
+            coverView.setImageBitmap(disc(null));
             bgView.setImageDrawable(null);
             bgView.setBackgroundColor(color);
         } else {
@@ -284,17 +298,63 @@ public class LockActivity extends Activity {
         return DateUtils.formatElapsedTime(Math.max(0, ms) / 1000);
     }
 
-    /** 정사각으로 잘라 모서리를 둥글게(잠금화면용 큰 표지). */
-    private static Bitmap round(Bitmap src) {
-        int s = Math.min(src.getWidth(), src.getHeight());
-        Bitmap sq = Bitmap.createBitmap(src, (src.getWidth() - s) / 2, (src.getHeight() - s) / 2, s, s);
-        int px = Math.min(s, 800);
-        Bitmap sc = s == px ? sq : Bitmap.createScaledBitmap(sq, px, px, true);
+/** 재생 중에만 돈다. 멈추면 그 각도에 선다. 기기에서 애니메이션을 끈 사람은 돌지 않는다. */
+    private void spin(boolean on) {
+        if (on && ValueAnimator.areAnimatorsEnabled()) {
+            if (!spin.isStarted()) spin.start();
+            else if (spin.isPaused()) spin.resume();
+        } else if (spin.isStarted()) {
+            spin.pause();
+        }
+    }
+
+    /**
+     * 레코드판 그림(웹 크게 보기 .np-art 와 같은 모양) — 검은 판 · 옅은 홈 · 가운데 동그란 표지 · 구멍.
+     * src 가 없으면 음표 그림. 뒤쪽 스레드에서도 부른다.
+     */
+    private Bitmap disc(Bitmap src) {
+        final int px = 800;
+        final float c = px / 2f, rad = px / 2f;
+        final float label = rad * 0.91f;   // 판 테두리 = 지름의 4.5%
         Bitmap out = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888);
-        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        paint.setShader(new BitmapShader(sc, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP));
-        float r = px * 0.06f;
-        new Canvas(out).drawRoundRect(new RectF(0, 0, px, px), r, r, paint);
+        Canvas cv = new Canvas(out);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setColor(0xFF141416);
+        cv.drawCircle(c, c, rad, p);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(px * 0.002f);
+        p.setColor(0x14FFFFFF);
+        for (float r = rad - px * 0.006f; r > label; r -= px * 0.007f) cv.drawCircle(c, c, r, p);
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(0xFFFFFFFF);  // 표지는 불투명하게(홈 색의 투명도가 남지 않게)
+        if (src != null) {
+            int s = Math.min(src.getWidth(), src.getHeight());
+            Bitmap sq = Bitmap.createBitmap(src, (src.getWidth() - s) / 2, (src.getHeight() - s) / 2, s, s);
+            int d = Math.round(label * 2);
+            Bitmap sc = Bitmap.createScaledBitmap(sq, d, d, true);
+            BitmapShader sh = new BitmapShader(sc, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+            Matrix m = new Matrix();
+            m.setTranslate(c - label, c - label);
+            sh.setLocalMatrix(m);
+            p.setShader(sh);
+            cv.drawCircle(c, c, label, p);
+            p.setShader(null);
+        } else {
+            p.setColor(0xFF2A2B30);
+            cv.drawCircle(c, c, label, p);
+            Drawable note = ContextCompat.getDrawable(this, R.drawable.ic_w_note);
+            if (note != null) {
+                int h = Math.round(label * 0.32f);
+                note.setBounds(Math.round(c - h), Math.round(c - h * 1.6f), Math.round(c + h), Math.round(c + h * 0.4f));
+                note.draw(cv);
+            }
+        }
+        // 가운데 구멍(뒤 바탕이 비친다)과 그 둘레
+        float hole = px * 0.035f;
+        p.setColor(0x8C141416);
+        cv.drawCircle(c, c, hole + px * 0.012f, p);
+        p.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.CLEAR));
+        cv.drawCircle(c, c, hole, p);
         return out;
     }
 
